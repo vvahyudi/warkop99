@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
 import { DivisionBadge } from '@/components/DivisionBadge'
-import { ShiftIcon } from '@/components/ShiftIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -195,13 +194,14 @@ function DashboardPage() {
                 <CardHeader className="p-3.5 pb-2.5 border-b border-border/60">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <ShiftIcon
-                        code={code}
-                        colored
-                        className="h-3.5 w-3.5"
+                      <span
+                        className={cn(
+                          'h-2.5 w-2.5 rounded-full shrink-0',
+                          meta.dotClass,
+                        )}
                       />
                       <CardTitle className="text-xs font-semibold uppercase tracking-wide">
-                        {meta.label}
+                        {meta.short} · {meta.label}
                       </CardTitle>
                     </div>
                     <Badge
@@ -297,12 +297,11 @@ function DashboardPage() {
                           <Badge
                             variant="outline"
                             className={cn(
-                              'px-1.5 py-0 text-[10px] font-semibold inline-flex items-center gap-1',
+                              'px-1.5 py-0 text-[10px] font-semibold inline-flex items-center',
                               meta.badgeClass,
                             )}
                           >
-                            <ShiftIcon code={m.shiftCode} className="h-2.5 w-2.5" />
-                            {meta.label}
+                            {meta.short}
                           </Badge>
                           <span className="text-xs font-medium text-foreground truncate">
                             {m.name}

@@ -21,7 +21,6 @@ import {
 import { toast } from 'sonner'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
 import { DivisionBadge } from '@/components/DivisionBadge'
-import { ShiftIcon } from '@/components/ShiftIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -614,19 +613,13 @@ function ReportsPage() {
                           Pola
                         </th>
                         <th className="px-1.5 py-2 text-center font-semibold">
-                          <span className="inline-flex items-center gap-0.5">
-                            <ShiftIcon code="PAGI" colored />P
-                          </span>
+                          PGI
                         </th>
                         <th className="px-1.5 py-2 text-center font-semibold">
-                          <span className="inline-flex items-center gap-0.5">
-                            <ShiftIcon code="MIDDLE" colored />M
-                          </span>
+                          MDL
                         </th>
                         <th className="px-1.5 py-2 text-center font-semibold">
-                          <span className="inline-flex items-center gap-0.5">
-                            <ShiftIcon code="MALAM" colored />ML
-                          </span>
+                          MLM
                         </th>
                         <th
                           className="px-1.5 py-2 text-center font-semibold"
@@ -919,15 +912,11 @@ function ReportsPage() {
                                 <Badge
                                   variant="outline"
                                   className={cn(
-                                    'gap-1 text-[10px] font-semibold',
+                                    'text-[10px] font-semibold',
                                     meta.badgeClass,
                                   )}
                                 >
-                                  <ShiftIcon
-                                    code={log.shiftCode}
-                                    className="h-2.5 w-2.5"
-                                  />
-                                  {meta.label}
+                                  {meta.short}
                                 </Badge>
                                 {log.secondShiftCode && (
                                   <Badge
@@ -939,7 +928,7 @@ function ReportsPage() {
                                     )}
                                   >
                                     <span>+2×</span>
-                                    {SHIFT_META[log.secondShiftCode].label}
+                                    {SHIFT_META[log.secondShiftCode].short}
                                   </Badge>
                                 )}
                               </div>

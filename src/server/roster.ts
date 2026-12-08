@@ -12,12 +12,14 @@ import {
   ABSENCE_SHIFT_CODES,
   NON_WORK_SHIFT_CODES,
   SHIFT_META,
+  addDaysToDateString,
   formatDateString,
   formatIndonesianDate,
   getBiweeklyPeriodForDate,
   getDaysInMonth,
   getIsoDayOfWeek,
   getIsoDayOfWeekFromDateString,
+  getMondayOfWeek,
   getTodayDateString,
   isNonWorkShiftCode,
   isPastDateString,
@@ -32,6 +34,7 @@ import {
   monthQuerySchema,
   upsertShiftScheduleSchema,
   upsertWeeklyTemplateSchema,
+  weekQuerySchema,
 } from '@/lib/schemas'
 import { requirePinAuth } from './auth-middleware'
 
@@ -73,6 +76,38 @@ export const getRosterMonth = createServerFn({ method: 'GET' })
       employees: sortEmployeesByDivision(activeEmployees),
       schedules,
       templates,
+    }
+  })
+
+export const getRosterWeek = createServerFn({ method: 'GET' })
+  .middleware([requirePinAuth])
+  .validator(weekQuerySchema)
+  .handler(async ({ data }) => {
+    const startDate = getMondayOfWeek(data.startDate)
+    const endDate = addDaysToDateString(startDate, 6)
+
+    const [activeEmployees, schedules] = await Promise.all([
+      db
+        .select()
+        .from(employees)
+        .where(eq(employees.isActive, true))
+        .orderBy(asc(employees.sortOrder), asc(employees.name)),
+      db
+        .select()
+        .from(shiftSchedules)
+        .where(
+          and(
+            gte(shiftSchedules.workDate, startDate),
+            lte(shiftSchedules.workDate, endDate),
+          ),
+        ),
+    ])
+
+    return {
+      startDate,
+      endDate,
+      employees: sortEmployeesByDivision(activeEmployees),
+      schedules,
     }
   })
 

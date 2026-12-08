@@ -21,9 +21,9 @@ const SHIFT_ICONS: Record<ShiftCode, ComponentType<{ className?: string }>> = {
 
 const SHIFT_ICON_COLORS: Record<ShiftCode, string> = {
   PAGI: 'text-amber-600',
-  MIDDLE: 'text-blue-600',
-  MALAM: 'text-indigo-600',
-  OFF: 'text-slate-500',
+  MIDDLE: 'text-sky-600',
+  MALAM: 'text-indigo-700',
+  OFF: 'text-slate-600',
   SAKIT: 'text-rose-600',
   IZIN: 'text-orange-600',
 }

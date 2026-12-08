@@ -1,8 +1,9 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   AlertTriangle,
+  CalendarCheck2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -13,13 +14,14 @@ import {
   LockOpen,
   MoreHorizontal,
   Repeat,
+  Share2,
   Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
 import { DivisionBadge } from '@/components/DivisionBadge'
-import { ShiftIcon } from '@/components/ShiftIcon'
 import { ScheduleCellPopover } from '@/components/roster/ScheduleCellPopover'
+import { WeeklyWaExportDialog } from '@/components/roster/WeeklyWaExportDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -64,6 +66,7 @@ import {
   getMonthDates,
   getNextMonthlyShiftCode,
   getNextWorkShiftCode,
+  getTodayDateString,
   isAbsenceShiftCode,
   isNonWorkShiftCode,
   isStudentEveningNightOnlyDay,
@@ -88,15 +91,22 @@ export const Route = createFileRoute('/roster')({
 type RosterMonthData = Awaited<ReturnType<typeof getRosterMonth>>
 
 function RosterPage() {
-  const now = new Date()
-  const [year, setYear] = useState(now.getFullYear())
-  const [month, setMonth] = useState(now.getMonth() + 1)
+  const todayStr = getTodayDateString()
+  const [todayYear, todayMonth] = todayStr.split('-').map(Number)
+  const [year, setYear] = useState(todayYear)
+  const [month, setMonth] = useState(todayMonth)
   const [activeTab, setActiveTab] = useState<'monthly' | 'template'>('monthly')
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false)
+  const [weeklyExportOpen, setWeeklyExportOpen] = useState(false)
   const [overwriteExisting, setOverwriteExisting] = useState(false)
   const [allowPastEdit, setAllowPastEdit] = useState(false)
   const [unlockPastDialogOpen, setUnlockPastDialogOpen] = useState(false)
   const [openPopoverKey, setOpenPopoverKey] = useState<string | null>(null)
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const stickyHeaderRef = useRef<HTMLTableCellElement | null>(null)
+  const todayHeaderRef = useRef<HTMLTableCellElement | null>(null)
+  const lastAutoScrolledKeyRef = useRef<string | null>(null)
 
   const queryClient = useQueryClient()
   const queryKey = ['roster', year, month] as const
@@ -107,6 +117,7 @@ function RosterPage() {
   })
 
   const dates = useMemo(() => getMonthDates(year, month), [year, month])
+  const hasTodayInMonth = useMemo(() => dates.some((d) => d.isToday), [dates])
   const isEntireMonthPast = useMemo(
     () => dates.length > 0 && dates.every((d) => d.isPast),
     [dates],
@@ -115,6 +126,54 @@ function RosterPage() {
     () => dates.some((d) => d.isPast),
     [dates],
   )
+
+  const scrollToTodayColumn = useCallback((smooth = false) => {
+    const container = scrollContainerRef.current
+    const todayEl = todayHeaderRef.current
+    if (!container || !todayEl) return
+    const stickyWidth = stickyHeaderRef.current?.offsetWidth ?? 210
+    const targetLeft = Math.max(0, todayEl.offsetLeft - stickyWidth)
+    container.scrollTo({
+      left: targetLeft,
+      behavior: smooth ? 'smooth' : 'auto',
+    })
+  }, [])
+
+  // Auto-focus horizontal scroll on today's column whenever opening the current month
+  useEffect(() => {
+    if (activeTab !== 'monthly') {
+      lastAutoScrolledKeyRef.current = null
+      return
+    }
+    if (!hasTodayInMonth || rosterQuery.isLoading || !rosterQuery.data) return
+    const scopeKey = `${year}-${month}`
+    if (lastAutoScrolledKeyRef.current === scopeKey) return
+    const raf = window.requestAnimationFrame(() => {
+      if (!scrollContainerRef.current || !todayHeaderRef.current) return
+      scrollToTodayColumn(false)
+      lastAutoScrolledKeyRef.current = scopeKey
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [
+    activeTab,
+    hasTodayInMonth,
+    rosterQuery.isLoading,
+    rosterQuery.data,
+    year,
+    month,
+    scrollToTodayColumn,
+  ])
+
+  const handleJumpToToday = () => {
+    setActiveTab('monthly')
+    if (year !== todayYear || month !== todayMonth) {
+      lastAutoScrolledKeyRef.current = null
+      setYear(todayYear)
+      setMonth(todayMonth)
+    } else {
+      scrollToTodayColumn(true)
+    }
+  }
 
   // Optimistic mutation for monthly schedule cell
   const scheduleMutation = useMutation({
@@ -211,6 +270,7 @@ function RosterPage() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['roster-week'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['reports'] })
     },
@@ -289,6 +349,7 @@ function RosterPage() {
       )
       setGenerateDialogOpen(false)
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['roster-week'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['reports'] })
     },
@@ -388,7 +449,7 @@ function RosterPage() {
     }
   }
 
-  const yearOptions = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i)
+  const yearOptions = Array.from({ length: 6 }, (_, i) => todayYear - 2 + i)
 
   const employeesList = useMemo(
     () => sortEmployeesByDivision(rosterQuery.data?.employees ?? []),
@@ -492,6 +553,16 @@ function RosterPage() {
             </Button>
           </div>
 
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleJumpToToday}
+            title="Fokus & sorot kolom hari ini"
+          >
+            <CalendarCheck2 className="h-3.5 w-3.5" />
+            Hari Ini
+          </Button>
+
           {(hasPastDaysInMonth || allowPastEdit) && (
             allowPastEdit ? (
               <Button
@@ -517,6 +588,17 @@ function RosterPage() {
               </Button>
             )
           )}
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setWeeklyExportOpen(true)}
+            className="border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 hover:text-emerald-950"
+            title="Export jadwal mingguan (Gambar PNG & Teks) siap kirim ke grup WhatsApp"
+          >
+            <Share2 className="h-3.5 w-3.5 text-emerald-700" />
+            Export Mingguan (WA)
+          </Button>
 
           <Button asChild size="sm" variant="outline">
             <Link to="/reports">
@@ -580,9 +662,8 @@ function RosterPage() {
                     SHIFT_META[code].badgeClass,
                   )}
                 >
-                  <ShiftIcon code={code} className="h-3 w-3" />
                   <span className="font-bold">{SHIFT_META[code].short}</span>
-                  <span className="opacity-75">{SHIFT_META[code].label}</span>
+                  <span className="opacity-90">{SHIFT_META[code].label}</span>
                 </span>
               ))}
             </div>
@@ -627,11 +708,12 @@ function RosterPage() {
                   Belum ada kru aktif. Tambahkan kru di menu Master Data.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div ref={scrollContainerRef} className="overflow-x-auto">
                   <table className="w-full border-collapse text-xs select-none">
                     <thead>
                       <tr className="border-b border-border/70 bg-muted/60 text-[10px] uppercase tracking-wide text-muted-foreground">
                         <th
+                          ref={stickyHeaderRef}
                           rowSpan={2}
                           className="sticky left-0 z-20 min-w-[205px] max-w-[225px] bg-card border-r border-border px-3 py-2 text-left text-[11px] font-semibold normal-case tracking-normal text-foreground shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] align-bottom"
                         >
@@ -661,23 +743,27 @@ function RosterPage() {
                           return (
                             <th
                               key={d.dateStr}
+                              ref={d.isToday ? todayHeaderRef : undefined}
                               className={cn(
                                 'min-w-[60px] border-r border-border/60 px-1 py-1.5 text-center font-medium',
-                                d.day === 15 && 'border-l-2 border-l-slate-300',
+                                d.day === 15 &&
+                                  !d.isToday &&
+                                  'border-l-2 border-l-slate-300',
                                 isDateLocked && 'bg-slate-100/70 opacity-80',
                                 d.isPast &&
                                   allowPastEdit &&
-                                  'bg-amber-50/60',
-                                !d.isPast && d.isWeekend && 'bg-amber-50/70',
+                                  'bg-amber-50/50',
                                 d.isToday &&
-                                  'bg-slate-900 text-white ring-1 ring-inset ring-slate-900',
+                                  'bg-slate-900 text-white border-x-2 border-x-slate-900 border-t-2 border-t-amber-400',
                               )}
                               title={
-                                isDateLocked
-                                  ? `${d.dateStr} — Tanggal sudah lewat (terkunci)`
-                                  : d.isPast && allowPastEdit
-                                    ? `${d.dateStr} — Tanggal lampau (terbuka untuk koreksi)`
-                                    : d.dateStr
+                                d.isToday
+                                  ? `${d.dateStr} — Hari Ini`
+                                  : isDateLocked
+                                    ? `${d.dateStr} — Tanggal sudah lewat (terkunci)`
+                                    : d.isPast && allowPastEdit
+                                      ? `${d.dateStr} — Tanggal lampau (terbuka untuk koreksi)`
+                                      : d.dateStr
                               }
                             >
                               <div className="inline-flex items-center justify-center gap-0.5 text-[11px] font-bold tabular-nums leading-tight">
@@ -693,13 +779,13 @@ function RosterPage() {
                                 className={cn(
                                   'text-[10px] leading-tight',
                                   d.isToday
-                                    ? 'text-amber-300'
+                                    ? 'text-amber-300 font-bold'
                                     : d.isWeekend
                                       ? 'text-amber-700 font-semibold'
                                       : 'text-muted-foreground',
                                 )}
                               >
-                                {d.shortDay}
+                                {d.isToday ? `${d.shortDay} · Ini` : d.shortDay}
                               </div>
                             </th>
                           )
@@ -719,10 +805,19 @@ function RosterPage() {
                                 </span>
                               </div>
                             </td>
-                            <td
-                              colSpan={dates.length}
-                              className="bg-muted/40 px-2 py-1"
-                            />
+                            {dates.map((d) => (
+                              <td
+                                key={d.dateStr}
+                                className={cn(
+                                  'bg-muted/40 py-1',
+                                  d.day === 15 &&
+                                    !d.isToday &&
+                                    'border-l-2 border-l-slate-300',
+                                  d.isToday &&
+                                    'bg-amber-100/60 border-x-2 border-x-slate-900/80',
+                                )}
+                              />
+                            ))}
                           </tr>
                           {group.employees.map((emp) => {
                             const isPartTimeWeekend =
@@ -977,13 +1072,14 @@ function RosterPage() {
                                   className={cn(
                                     'border-r border-border/50 p-1 text-center align-middle',
                                     d.day === 15 &&
+                                      !d.isToday &&
                                       'border-l-2 border-l-slate-300',
                                     isCellLocked && 'bg-slate-100/50',
                                     d.isPast &&
                                       allowPastEdit &&
                                       'bg-amber-50/35',
-                                    !d.isPast && d.isWeekend && 'bg-amber-50/35',
-                                    d.isToday && 'bg-slate-900/[0.04]',
+                                    d.isToday &&
+                                      'bg-amber-100/60 border-x-2 border-x-slate-900/80',
                                   )}
                                 >
                                   <ScheduleCellPopover
@@ -1026,7 +1122,7 @@ function RosterPage() {
                                         className={cn(
                                           'group relative h-9 w-full rounded border flex flex-col items-center justify-center transition-all',
                                           isCellLocked
-                                            ? 'opacity-75 cursor-default'
+                                            ? 'opacity-80 cursor-default'
                                             : 'cursor-pointer',
                                           meta
                                             ? meta.cellClass
@@ -1043,7 +1139,14 @@ function RosterPage() {
                                               : `Klik untuk set shift ${emp.name} (${d.dateStr})`
                                         }
                                       >
-                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold leading-none">
+                                        <span
+                                          className={cn(
+                                            'inline-flex items-center justify-center font-bold leading-none tracking-tight',
+                                            hasDouble
+                                              ? 'text-[9px]'
+                                              : 'text-[11px]',
+                                          )}
+                                        >
                                           {sched ? (
                                             hasDouble &&
                                             sched.secondShiftCode ? (
@@ -1056,13 +1159,7 @@ function RosterPage() {
                                                 }
                                               </span>
                                             ) : (
-                                              <>
-                                                <ShiftIcon
-                                                  code={sched.shiftCode}
-                                                  className="h-3 w-3"
-                                                />
-                                                <span>{meta?.short}</span>
-                                              </>
+                                              <span>{meta?.short}</span>
                                             )
                                           ) : (
                                             '·'
@@ -1070,14 +1167,14 @@ function RosterPage() {
                                         </span>
 
                                         {hasDouble && (
-                                          <span className="mt-0.5 rounded bg-slate-900/90 px-1 py-0 text-[7.5px] font-bold leading-tight text-amber-300">
+                                          <span className="mt-0.5 rounded bg-slate-900/95 ring-1 ring-white/25 px-1 py-0 text-[7.5px] font-bold leading-tight text-amber-300">
                                             2×
                                           </span>
                                         )}
 
                                         {!hasDouble &&
                                           sched?.assignedDivision && (
-                                            <span className="mt-0.5 text-[8px] font-semibold uppercase leading-none opacity-85">
+                                            <span className="mt-0.5 text-[8px] font-semibold uppercase leading-none opacity-90">
                                               {
                                                 DIVISION_META[
                                                   sched.assignedDivision
@@ -1088,7 +1185,14 @@ function RosterPage() {
 
                                         {/* Note indicator dot */}
                                         {sched?.notes && (
-                                          <span className="absolute top-0.5 left-0.5 h-1.5 w-1.5 rounded-full bg-slate-800" />
+                                          <span
+                                            className={cn(
+                                              'absolute top-0.5 left-0.5 h-1.5 w-1.5 rounded-full',
+                                              meta?.isDark
+                                                ? 'bg-amber-300 ring-1 ring-black/30'
+                                                : 'bg-slate-900',
+                                            )}
+                                          />
                                         )}
 
                                         {/* Small icon to open popover without right-click */}
@@ -1101,10 +1205,13 @@ function RosterPage() {
                                               setOpenPopoverKey(cellKey)
                                             }}
                                             className={cn(
-                                              'absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded flex items-center justify-center transition-opacity cursor-pointer hover:bg-black/10',
+                                              'absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded flex items-center justify-center transition-opacity cursor-pointer',
+                                              meta?.isDark
+                                                ? 'hover:bg-white/20'
+                                                : 'hover:bg-black/15',
                                               hasExtra
-                                                ? 'opacity-80'
-                                                : 'opacity-0 group-hover:opacity-75 focus:opacity-100',
+                                                ? 'opacity-85'
+                                                : 'opacity-0 group-hover:opacity-80 focus:opacity-100',
                                             )}
                                           >
                                             <MoreHorizontal className="h-2.5 w-2.5" />
@@ -1134,10 +1241,11 @@ function RosterPage() {
                           >
                             <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                               <span className="inline-flex items-center gap-1.5">
-                                <ShiftIcon
-                                  code={code}
-                                  colored
-                                  className="h-3.5 w-3.5"
+                                <span
+                                  className={cn(
+                                    'h-2 w-2 rounded-full shrink-0',
+                                    meta.dotClass,
+                                  )}
                                 />
                                 <span>
                                   Total {meta.label} ({meta.short})
@@ -1159,9 +1267,10 @@ function RosterPage() {
                                   className={cn(
                                     'border-r border-border/50 px-1 py-1 text-center font-semibold tabular-nums',
                                     d.day === 15 &&
+                                      !d.isToday &&
                                       'border-l-2 border-l-slate-300',
-                                    d.isWeekend && 'bg-amber-50/40',
-                                    d.isToday && 'bg-slate-900/[0.05]',
+                                    d.isToday &&
+                                      'bg-amber-100/65 border-x-2 border-x-slate-900/80',
                                     isLowCoverage
                                       ? 'text-red-600 bg-red-50/60'
                                       : count === 0
@@ -1180,11 +1289,7 @@ function RosterPage() {
                       <tr>
                         <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                           <span className="inline-flex items-center gap-1.5">
-                            <ShiftIcon
-                              code="SAKIT"
-                              colored
-                              className="h-3.5 w-3.5"
-                            />
+                            <span className="h-2 w-2 rounded-full bg-rose-600 shrink-0" />
                             <span>Total Sakit / Izin</span>
                           </span>
                         </td>
@@ -1202,9 +1307,11 @@ function RosterPage() {
                               }
                               className={cn(
                                 'border-r border-border/50 px-1 py-1 text-center font-semibold tabular-nums',
-                                d.day === 15 && 'border-l-2 border-l-slate-300',
-                                d.isWeekend && 'bg-amber-50/40',
-                                d.isToday && 'bg-slate-900/[0.05]',
+                                d.day === 15 &&
+                                  !d.isToday &&
+                                  'border-l-2 border-l-slate-300',
+                                d.isToday &&
+                                  'bg-amber-100/65 border-x-2 border-x-slate-900/80 border-b-2 border-b-slate-900/80',
                                 totalAbsent > 0
                                   ? 'text-rose-700 bg-rose-50/70'
                                   : 'text-muted-foreground/40 font-normal',
@@ -1362,13 +1469,9 @@ function RosterPage() {
                                     className="border-r border-border/50 p-1.5 text-center bg-slate-50/70"
                                   >
                                     <div
-                                      className="h-8 w-full rounded border border-slate-200/90 bg-slate-100/80 text-slate-500 text-[10px] font-medium inline-flex items-center justify-center gap-1 cursor-not-allowed"
+                                      className="h-8 w-full rounded border border-slate-300 bg-slate-200/90 text-slate-700 text-[10px] font-semibold inline-flex items-center justify-center cursor-not-allowed"
                                       title="Default OFF Senin–Kamis (sekolah). Otomatis masuk untuk mencover jika ada kru satu divisi yang OFF/Sakit/Izin."
                                     >
-                                      <ShiftIcon
-                                        code="OFF"
-                                        className="h-3 w-3"
-                                      />
                                       <span>OFF · Cover</span>
                                     </div>
                                   </td>
@@ -1386,14 +1489,10 @@ function RosterPage() {
                                     className="border-r border-border/50 p-1.5 text-center bg-indigo-50/40"
                                   >
                                     <div
-                                      className="h-8 w-full rounded border border-indigo-200/90 bg-indigo-50/90 text-indigo-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                                      className="h-8 w-full rounded border border-indigo-800 bg-indigo-700/90 text-white text-xs font-bold inline-flex items-center justify-center cursor-not-allowed"
                                       title="Otomatis shift Malam Senin–Kamis (kru kuliah). Jumat–Minggu bebas shift."
                                     >
-                                      <ShiftIcon
-                                        code="MALAM"
-                                        className="h-3.5 w-3.5"
-                                      />
-                                      <span>Malam</span>
+                                      <span>MLM</span>
                                     </div>
                                   </td>
                                 )
@@ -1427,21 +1526,15 @@ function RosterPage() {
                                       })
                                     }}
                                     className={cn(
-                                      'h-8 w-full rounded border text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5',
+                                      'h-8 w-full rounded border text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center',
                                       meta
                                         ? meta.cellClass
                                         : 'border-dashed border-border text-muted-foreground/50 hover:border-slate-400 hover:bg-muted/40',
                                     )}
-                                    title="Klik untuk rotasi shift kerja (Pagi → Middle → Malam)"
+                                    title="Klik untuk rotasi shift kerja (PGI → MDL → MLM)"
                                   >
                                     {meta && tpl ? (
-                                      <>
-                                        <ShiftIcon
-                                          code={tpl.shiftCode}
-                                          className="h-3.5 w-3.5"
-                                        />
-                                        <span>{meta.label}</span>
-                                      </>
+                                      <span>{meta.short}</span>
                                     ) : (
                                       '—'
                                     )}
@@ -1576,6 +1669,12 @@ function RosterPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Weekly WhatsApp Export Dialog */}
+      <WeeklyWaExportDialog
+        open={weeklyExportOpen}
+        onOpenChange={setWeeklyExportOpen}
+      />
 
       {/* Unlock Past Dates Confirmation Dialog */}
       <Dialog

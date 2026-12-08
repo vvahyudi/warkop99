@@ -102,43 +102,46 @@ export const SHIFT_META: Record<
     cellClass: string
     badgeClass: string
     dotClass: string
+    isDark: boolean
   }
 > = {
   PAGI: {
     code: 'PAGI',
     label: 'Pagi',
-    short: 'P',
+    short: 'PGI',
     timeRange: '08:00–17:00',
     durationHours: 9,
     colorHex: '#F59E0B',
     cellClass:
-      'bg-amber-50 text-amber-900 border-amber-200/90 hover:bg-amber-100/90',
-    badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
+      'bg-amber-400 text-amber-950 border-amber-500 hover:bg-amber-500',
+    badgeClass: 'bg-amber-400 text-amber-950 border-amber-500',
     dotClass: 'bg-amber-500',
+    isDark: false,
   },
   MIDDLE: {
     code: 'MIDDLE',
     label: 'Middle',
-    short: 'M',
+    short: 'MDL',
     timeRange: '14:00–22:00',
     durationHours: 8,
-    colorHex: '#3B82F6',
-    cellClass:
-      'bg-blue-50 text-blue-900 border-blue-200/90 hover:bg-blue-100/90',
-    badgeClass: 'bg-blue-100 text-blue-900 border-blue-200',
-    dotClass: 'bg-blue-500',
+    colorHex: '#0EA5E9',
+    cellClass: 'bg-sky-500 text-white border-sky-600 hover:bg-sky-600',
+    badgeClass: 'bg-sky-500 text-white border-sky-600',
+    dotClass: 'bg-sky-500',
+    isDark: true,
   },
   MALAM: {
     code: 'MALAM',
     label: 'Malam',
-    short: 'ML',
+    short: 'MLM',
     timeRange: '17:00–01:00',
     durationHours: 8,
-    colorHex: '#6366F1',
+    colorHex: '#4338CA',
     cellClass:
-      'bg-indigo-50 text-indigo-900 border-indigo-200/90 hover:bg-indigo-100/90',
-    badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-200',
-    dotClass: 'bg-indigo-500',
+      'bg-indigo-700 text-white border-indigo-800 hover:bg-indigo-800',
+    badgeClass: 'bg-indigo-700 text-white border-indigo-800',
+    dotClass: 'bg-indigo-700',
+    isDark: true,
   },
   OFF: {
     code: 'OFF',
@@ -148,9 +151,10 @@ export const SHIFT_META: Record<
     durationHours: 0,
     colorHex: '#94A3B8',
     cellClass:
-      'bg-slate-100/90 text-slate-500 border-slate-200/80 hover:bg-slate-200/80',
-    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+      'bg-slate-200 text-slate-700 border-slate-300 hover:bg-slate-300',
+    badgeClass: 'bg-slate-200 text-slate-700 border-slate-300',
     dotClass: 'bg-slate-400',
+    isDark: false,
   },
   SAKIT: {
     code: 'SAKIT',
@@ -158,11 +162,11 @@ export const SHIFT_META: Record<
     short: 'SKT',
     timeRange: 'Sakit',
     durationHours: 0,
-    colorHex: '#EF4444',
-    cellClass:
-      'bg-rose-50 text-rose-800 border-rose-200/90 hover:bg-rose-100/90',
-    badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
-    dotClass: 'bg-rose-500',
+    colorHex: '#E11D48',
+    cellClass: 'bg-rose-600 text-white border-rose-700 hover:bg-rose-700',
+    badgeClass: 'bg-rose-600 text-white border-rose-700',
+    dotClass: 'bg-rose-600',
+    isDark: true,
   },
   IZIN: {
     code: 'IZIN',
@@ -172,9 +176,10 @@ export const SHIFT_META: Record<
     durationHours: 0,
     colorHex: '#F97316',
     cellClass:
-      'bg-orange-50 text-orange-800 border-orange-200/90 hover:bg-orange-100/90',
-    badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+      'bg-orange-500 text-white border-orange-600 hover:bg-orange-600',
+    badgeClass: 'bg-orange-500 text-white border-orange-600',
     dotClass: 'bg-orange-500',
+    isDark: true,
   },
 }
 
@@ -372,31 +377,31 @@ export const DIVISION_META: Record<
     code: 'BAR',
     label: 'Bar',
     short: 'BAR',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+    badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
   },
   DAPUR: {
     code: 'DAPUR',
     label: 'Dapur',
     short: 'DPR',
-    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
+    badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
   },
   WAITERS: {
     code: 'WAITERS',
     label: 'Waiters',
     short: 'WTR',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   },
   KASIR: {
     code: 'KASIR',
     label: 'Kasir',
     short: 'KSR',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
   },
   MULTI: {
     code: 'MULTI',
     label: 'Multi',
     short: 'MLT',
-    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200/80',
+    badgeClass: 'bg-violet-100 text-violet-900 border-violet-300',
   },
 }
 
@@ -447,6 +452,21 @@ export const MONTH_NAMES_ID = [
   'Oktober',
   'November',
   'Desember',
+] as const
+
+export const SHORT_MONTH_NAMES_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ] as const
 
 export const DAY_OF_WEEK_LIST = [
@@ -548,9 +568,102 @@ export function getMonthDates(year: number, month: number) {
 }
 
 export function getPreviousDateString(dateStr: string): string {
+  return addDaysToDateString(dateStr, -1)
+}
+
+export function addDaysToDateString(dateStr: string, days: number): string {
   const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d - 1)
-  return formatDateString(dt.getFullYear(), dt.getMonth() + 1, dt.getDate())
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return formatDateString(
+    dt.getUTCFullYear(),
+    dt.getUTCMonth() + 1,
+    dt.getUTCDate(),
+  )
+}
+
+/** Returns YYYY-MM-DD for Monday of the ISO week (Mon..Sun) containing dateStr */
+export function getMondayOfWeek(dateStr: string): string {
+  const dow = getIsoDayOfWeekFromDateString(dateStr) // 1=Mon..7=Sun
+  return addDaysToDateString(dateStr, -(dow - 1))
+}
+
+export interface WeekDateInfo {
+  dateStr: string
+  year: number
+  month: number
+  day: number
+  dayOfWeek: number
+  label: string
+  shortDay: string
+  shortDate: string
+  isWeekend: boolean
+  isToday: boolean
+}
+
+export function getWeekDates(mondayDateStr: string): WeekDateInfo[] {
+  const normalizedMonday = getMondayOfWeek(mondayDateStr)
+  const today = getTodayDateString()
+  return Array.from({ length: 7 }, (_, idx) => {
+    const dateStr = addDaysToDateString(normalizedMonday, idx)
+    const [year, month, day] = dateStr.split('-').map(Number)
+    const dow = idx + 1
+    const dayInfo = DAY_OF_WEEK_LIST[idx]
+    return {
+      dateStr,
+      year,
+      month,
+      day,
+      dayOfWeek: dow,
+      label: dayInfo.label,
+      shortDay: dayInfo.short,
+      shortDate: `${day} ${SHORT_MONTH_NAMES_ID[month - 1]}`,
+      isWeekend: dow === 6 || dow === 7,
+      isToday: dateStr === today,
+    }
+  })
+}
+
+export function formatWeekRangeId(startDate: string, endDate: string): string {
+  const [sy, sm, sd] = startDate.split('-').map(Number)
+  const [ey, em, ed] = endDate.split('-').map(Number)
+  if (sy === ey && sm === em) {
+    return `${sd}–${ed} ${MONTH_NAMES_ID[em - 1]} ${ey}`
+  }
+  if (sy === ey) {
+    return `${sd} ${SHORT_MONTH_NAMES_ID[sm - 1]} – ${ed} ${MONTH_NAMES_ID[em - 1]} ${ey}`
+  }
+  return `${sd} ${SHORT_MONTH_NAMES_ID[sm - 1]} ${sy} – ${ed} ${SHORT_MONTH_NAMES_ID[em - 1]} ${ey}`
+}
+
+export interface WeekOfMonthInfo {
+  weekNumber: number
+  month: number
+  monthName: string
+  year: number
+  label: string
+  filenameBase: string
+}
+
+/**
+ * Computes the sequential week-of-month label & filename for a Monday–Sunday week
+ * using the majority-day (Thursday) rule so every month numbers cleanly starting at ke-1.
+ * Example: 2026-12-07..2026-12-13 -> "warkop99-shift-minggu-ke2-desember-2026"
+ */
+export function getWeekOfMonthInfo(mondayDateStr: string): WeekOfMonthInfo {
+  const normalizedMonday = getMondayOfWeek(mondayDateStr)
+  const thursday = addDaysToDateString(normalizedMonday, 3)
+  const [year, month, thursdayDay] = thursday.split('-').map(Number)
+  const weekNumber = Math.floor((thursdayDay - 1) / 7) + 1
+  const monthName = MONTH_NAMES_ID[month - 1]
+  const monthSlug = monthName.toLowerCase()
+  return {
+    weekNumber,
+    month,
+    monthName,
+    year,
+    label: `Minggu ke-${weekNumber} ${monthName} ${year}`,
+    filenameBase: `warkop99-shift-minggu-ke${weekNumber}-${monthSlug}-${year}`,
+  }
 }
 
 export function formatIndonesianDate(dateStr: string): string {

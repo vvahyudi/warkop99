@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Lock, LockOpen, StickyNote } from 'lucide-react'
-import { ShiftIcon } from '@/components/ShiftIcon'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -172,12 +171,8 @@ export function ScheduleCellPopover({
                         SHIFT_META[schedule.shiftCode].badgeClass,
                       )}
                     >
-                      <ShiftIcon
-                        code={schedule.shiftCode}
-                        className="h-3.5 w-3.5"
-                      />
-                      <span>{SHIFT_META[schedule.shiftCode].label}</span>
-                      <span className="font-normal opacity-75">
+                      <span>{SHIFT_META[schedule.shiftCode].short}</span>
+                      <span className="font-normal opacity-90">
                         ({SHIFT_META[schedule.shiftCode].timeRange})
                       </span>
                     </div>
@@ -190,12 +185,8 @@ export function ScheduleCellPopover({
                           )}
                         >
                           <span className="text-[10px] font-bold">+2×</span>
-                          <ShiftIcon
-                            code={schedule.secondShiftCode}
-                            className="h-3.5 w-3.5"
-                          />
                           <span>
-                            {SHIFT_META[schedule.secondShiftCode].label}
+                            {SHIFT_META[schedule.secondShiftCode].short}
                           </span>
                         </div>
                       )}
@@ -285,7 +276,7 @@ export function ScheduleCellPopover({
                         if (!disabled) setShiftCode(code)
                       }}
                       className={cn(
-                        'rounded border py-1.5 px-1 text-[10px] font-semibold transition-all flex flex-col items-center justify-center gap-0.5 leading-none',
+                        'rounded border py-2 px-1 text-[11px] font-bold transition-all flex flex-col items-center justify-center gap-0.5 leading-none',
                         meta.cellClass,
                         disabled
                           ? 'opacity-45 cursor-not-allowed'
@@ -294,12 +285,8 @@ export function ScheduleCellPopover({
                       )}
                       title={lockTip}
                     >
-                      {disabled ? (
-                        <Lock className="h-3 w-3 shrink-0" />
-                      ) : (
-                        <ShiftIcon code={code} className="h-3.5 w-3.5" />
-                      )}
-                      <span>{meta.label}</span>
+                      {disabled && <Lock className="h-3 w-3 shrink-0" />}
+                      <span>{meta.short}</span>
                     </button>
                   )
                 })}
@@ -331,13 +318,14 @@ export function ScheduleCellPopover({
                       type="button"
                       onClick={() => setShiftCode(code)}
                       className={cn(
-                        'rounded border py-1.5 text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5',
+                        'rounded border py-1.5 text-[11px] font-bold transition-all cursor-pointer inline-flex items-center justify-center',
                         meta.cellClass,
                         selected && 'ring-2 ring-slate-900 ring-offset-1',
                       )}
                     >
-                      <ShiftIcon code={code} className="h-3.5 w-3.5" />
-                      <span>{meta.label}</span>
+                      <span>
+                        {meta.short} ({meta.label})
+                      </span>
                     </button>
                   )
                 })}

@@ -354,9 +354,9 @@ export async function exportShiftPdf(report: MonthlyReportData) {
         'Nama Kru',
         'Divisi',
         'Pola',
-        'P',
-        'M',
-        'ML',
+        'PGI',
+        'MDL',
+        'MLM',
         '2×',
         'Total Shift',
         'Jam',
@@ -514,7 +514,7 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     doc.setFontSize(8)
     doc.setTextColor(71, 85, 105)
     doc.text(
-      'Keterangan: P = Pagi (08-17), M = Middle (14-22), ML = Malam (17-01), P+ML = Double Shift, OFF = Libur, SKT = Sakit, IZN = Izin',
+      'Keterangan: PGI = Pagi (08-17), MDL = Middle (14-22), MLM = Malam (17-01), PGI+MLM = Double Shift, OFF = Libur, SKT = Sakit, IZN = Izin',
       14,
       19,
     )

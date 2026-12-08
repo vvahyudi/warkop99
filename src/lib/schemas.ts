@@ -21,6 +21,10 @@ export const monthQuerySchema = z.object({
   month: z.number().int().min(1).max(12),
 })
 
+export const weekQuerySchema = z.object({
+  startDate: dateStringSchema,
+})
+
 // Employees
 export const createEmployeeSchema = z.object({
   name: z.string().trim().min(1, 'Nama kru wajib diisi').max(80),
