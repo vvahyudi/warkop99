@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -124,7 +124,7 @@ export function StockEntryDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {existingLog ? 'Edit Catatan Stok' : 'Input Catatan Stok'} —{' '}
+            {existingLog ? 'Edit Catatan Stok' : 'Input Catatan Stok'} ·{' '}
             {item.name}
           </DialogTitle>
           <DialogDescription>
@@ -134,8 +134,8 @@ export function StockEntryDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {!existingLog && suggestedOpening && (
-            <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900">
-              <Sparkles className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-800">
+              <Info className="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
               <span>
                 Opening Freezer diisi otomatis (
                 <strong className="tabular-nums">
@@ -268,7 +268,7 @@ export function StockEntryDialog({
                 )}
               >
                 {metrics.variance === null
-                  ? '—'
+                  ? '-'
                   : metrics.variance > 0
                     ? `+${metrics.variance}`
                     : metrics.variance}

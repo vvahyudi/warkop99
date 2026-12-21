@@ -10,23 +10,28 @@ import {
 } from '@/db/schema'
 import {
   ABSENCE_SHIFT_CODES,
+  MONTH_NAMES_ID,
   NON_WORK_SHIFT_CODES,
   SHIFT_META,
   addDaysToDateString,
   formatDateString,
   formatIndonesianDate,
+  formatWeekRangeId,
   getBiweeklyPeriodForDate,
   getDaysInMonth,
   getIsoDayOfWeek,
   getIsoDayOfWeekFromDateString,
   getMondayOfWeek,
   getTodayDateString,
+  getWeekDates,
+  isCoreShiftCode,
   isNonWorkShiftCode,
   isPastDateString,
   isStudentEveningNightOnlyDay,
   isWeekendPartTimeOffDay,
   isWorkShiftCode,
   sortEmployeesByDivision,
+  type CoreShiftCode,
   type WorkShiftCode,
 } from '@/lib/domain'
 import {
@@ -167,22 +172,9 @@ export const upsertShiftSchedule = createServerFn({ method: 'POST' })
         .limit(1),
     ])
 
-    // Hard validation 1: STUDENT_EVENING (college) crew can only work MALAM on Mon-Thu
     const dow = getIsoDayOfWeekFromDateString(data.workDate)
-    if (emp?.employmentType === 'STUDENT_EVENING' && isStudentEveningNightOnlyDay(dow)) {
-      if (data.shiftCode === 'PAGI' || data.shiftCode === 'MIDDLE') {
-        throw new Error(
-          'Kru kuliah (Malam Sen–Kam) hanya bisa dijadwalkan shift Malam pada Senin–Kamis. Shift Pagi/Middle hanya untuk Jumat–Minggu.',
-        )
-      }
-      if (data.secondShiftCode === 'PAGI' || data.secondShiftCode === 'MIDDLE') {
-        throw new Error(
-          'Kru kuliah (Malam Sen–Kam) tidak dapat mengambil Double Shift Pagi/Middle pada Senin–Kamis.',
-        )
-      }
-    }
 
-    // Hard validation 1b: secondShiftCode (Double Shift) validation
+    // Hard validation 1: secondShiftCode (Double Shift) validation
     const nonWorkShift = isNonWorkShiftCode(data.shiftCode)
     if (!nonWorkShift && data.secondShiftCode) {
       if (data.secondShiftCode === data.shiftCode) {
@@ -434,26 +426,9 @@ export const upsertShiftSchedule = createServerFn({ method: 'POST' })
                   forEmployeeName: otherUncovered.name,
                   reasonLabel: SHIFT_META[otherUncovered.shiftCode].label,
                 }
-              } else if (isWeekendPartTimeOffDay(dow)) {
-                // Mon-Thu: revert school crew back to OFF
-                await db
-                  .update(shiftSchedules)
-                  .set({
-                    shiftCode: 'OFF',
-                    secondShiftCode: null,
-                    assignedDivision: null,
-                    notes: null,
-                  })
-                  .where(eq(shiftSchedules.id, coveredSched.id))
-                autoCover = {
-                  action: 'reverted',
-                  coverEmployeeId: coveredCandidate.id,
-                  coverEmployeeName: coveredCandidate.name,
-                  shiftCode: 'OFF',
-                  forEmployeeName: emp.name,
-                }
               } else {
-                // Fri-Sun: restore template work shift if available, clearing cover note
+                // Restore school crew to their configured weekly template for this day,
+                // falling back to OFF on Mon-Thu or keeping current shift on Fri-Sun.
                 const [schoolTpl] = await db
                   .select({ shiftCode: weeklyShiftTemplates.shiftCode })
                   .from(weeklyShiftTemplates)
@@ -464,14 +439,27 @@ export const upsertShiftSchedule = createServerFn({ method: 'POST' })
                     ),
                   )
                   .limit(1)
-                const restoredShift =
+
+                const restoredShift: ShiftCode =
                   schoolTpl && isWorkShiftCode(schoolTpl.shiftCode)
                     ? schoolTpl.shiftCode
-                    : coveredSched.shiftCode
+                    : schoolTpl?.shiftCode === 'OFF' ||
+                        isWeekendPartTimeOffDay(dow)
+                      ? 'OFF'
+                      : coveredSched.shiftCode
+
                 await db
                   .update(shiftSchedules)
                   .set({
                     shiftCode: restoredShift,
+                    secondShiftCode:
+                      restoredShift === 'OFF'
+                        ? null
+                        : coveredSched.secondShiftCode,
+                    assignedDivision:
+                      restoredShift === 'OFF'
+                        ? null
+                        : coveredSched.assignedDivision,
                     notes: null,
                   })
                   .where(eq(shiftSchedules.id, coveredSched.id))
@@ -499,31 +487,6 @@ export const upsertWeeklyTemplate = createServerFn({ method: 'POST' })
   .middleware([requirePinAuth])
   .validator(upsertWeeklyTemplateSchema)
   .handler(async ({ data }) => {
-    const [emp] = await db
-      .select({ employmentType: employees.employmentType })
-      .from(employees)
-      .where(eq(employees.id, data.employeeId))
-      .limit(1)
-
-    if (
-      emp?.employmentType === 'PART_TIME_WEEKEND' &&
-      isWeekendPartTimeOffDay(data.dayOfWeek)
-    ) {
-      throw new Error(
-        'Hari Senin–Kamis otomatis OFF untuk kru Part-time (Jum–Min / Sekolah).',
-      )
-    }
-
-    if (
-      emp?.employmentType === 'STUDENT_EVENING' &&
-      isStudentEveningNightOnlyDay(data.dayOfWeek) &&
-      data.shiftCode !== 'MALAM'
-    ) {
-      throw new Error(
-        'Hari Senin–Kamis wajib shift Malam untuk kru Kuliah (Jumat–Minggu bebas shift).',
-      )
-    }
-
     const [saved] = await db
       .insert(weeklyShiftTemplates)
       .values({
@@ -547,17 +510,74 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
   .middleware([requirePinAuth])
   .validator(generateMonthFromTemplateSchema)
   .handler(async ({ data }) => {
-    const { year, month, overwriteExisting, allowPastEdit } = data
-    const daysCount = getDaysInMonth(year, month)
-    const startDate = formatDateString(year, month, 1)
-    const endDate = formatDateString(year, month, daysCount)
+    const {
+      year,
+      month,
+      weekStartDate,
+      weekStartDates,
+      overwriteExisting,
+      allowPastEdit,
+    } = data
     const todayStr = getTodayDateString()
+
+    // Support applying template to 1+ Mon-Sun weeks (even across months) or a full calendar month
+    let targetDates: Array<{ workDate: string; dow: number }>
+    let startDate: string
+    let endDate: string
+    let scopeLabel: string
+
+    const rawMondays =
+      weekStartDates && weekStartDates.length > 0
+        ? weekStartDates
+        : weekStartDate
+          ? [weekStartDate]
+          : null
+
+    if (rawMondays && rawMondays.length > 0) {
+      const uniqueMondays = Array.from(
+        new Set(rawMondays.map((d) => getMondayOfWeek(d))),
+      ).sort()
+
+      const dateMap = new Map<string, number>()
+      for (const monday of uniqueMondays) {
+        for (const wd of getWeekDates(monday)) {
+          dateMap.set(wd.dateStr, wd.dayOfWeek)
+        }
+      }
+
+      targetDates = Array.from(dateMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([workDate, dow]) => ({ workDate, dow }))
+
+      startDate = targetDates[0].workDate
+      endDate = targetDates[targetDates.length - 1].workDate
+
+      if (uniqueMondays.length === 1) {
+        scopeLabel = `Sen–Min, ${formatWeekRangeId(startDate, endDate)}`
+      } else {
+        scopeLabel = `${uniqueMondays.length} Minggu (${formatWeekRangeId(startDate, endDate)})`
+      }
+    } else {
+      const daysCount = getDaysInMonth(year, month)
+      startDate = formatDateString(year, month, 1)
+      endDate = formatDateString(year, month, daysCount)
+      scopeLabel = `${MONTH_NAMES_ID[month - 1]} ${year}`
+      targetDates = Array.from({ length: daysCount }, (_, idx) => {
+        const day = idx + 1
+        return {
+          workDate: formatDateString(year, month, day),
+          dow: getIsoDayOfWeek(year, month, day),
+        }
+      })
+    }
 
     if (endDate < todayStr && !allowPastEdit) {
       throw new Error(
-        'Bulan yang sudah lewat terkunci. Buka kunci tanggal lampau terlebih dahulu jika ingin generate ulang untuk koreksi.',
+        'Periode yang sudah lewat terkunci. Buka kunci tanggal lampau terlebih dahulu jika ingin menerapkan ulang untuk koreksi.',
       )
     }
+
+    const targetWorkDateStrings = targetDates.map((d) => d.workDate)
 
     const [activeEmployees, templates, existingProtectedRows] =
       await Promise.all([
@@ -583,23 +603,22 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
           .where(
             and(
               inArray(shiftSchedules.shiftCode, [...NON_WORK_SHIFT_CODES]),
-              gte(shiftSchedules.workDate, startDate),
-              lte(shiftSchedules.workDate, endDate),
+              inArray(shiftSchedules.workDate, targetWorkDateStrings),
             ),
           ),
       ])
 
     const empById = new Map(activeEmployees.map((e) => [e.id, e]))
     const activeIds = new Set(activeEmployees.map((e) => e.id))
-    const templateMap = new Map<string, WorkShiftCode>()
+    const templateMap = new Map<string, CoreShiftCode>()
     for (const tpl of templates) {
-      if (activeIds.has(tpl.employeeId) && isWorkShiftCode(tpl.shiftCode)) {
+      if (activeIds.has(tpl.employeeId) && isCoreShiftCode(tpl.shiftCode)) {
         templateMap.set(`${tpl.employeeId}:${tpl.dayOfWeek}`, tpl.shiftCode)
       }
     }
 
     // Track non-school crew who already have OFF/SAKIT/IZIN on each date per division,
-    // so PART_TIME_WEEKEND (school) crew in the same division automatically cover them on Mon-Thu.
+    // so PART_TIME_WEEKEND (school) crew who are OFF on that day can automatically cover them.
     const absentQueueByDateDiv = new Map<
       string,
       Array<{ employeeId: string; name: string; shiftCode: ShiftCode }>
@@ -617,17 +636,26 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
       absentQueueByDateDiv.set(key, queue)
     }
 
-    const workRows: Array<{
+    // Regular & college work shifts (preserves OFF, SAKIT, IZIN in monthly calendar)
+    const regularWorkRows: Array<{
       employeeId: string
       workDate: string
       shiftCode: ShiftCode
     }> = []
+    // Explicit work shifts configured in template for school crew (replaces routine OFF on overwrite, preserves SAKIT/IZIN)
+    const schoolWorkRows: Array<{
+      employeeId: string
+      workDate: string
+      shiftCode: ShiftCode
+    }> = []
+    // Auto-cover shifts for school crew whose template day is OFF
     const coverWorkRows: Array<{
       employeeId: string
       workDate: string
       shiftCode: ShiftCode
       notes: string
     }> = []
+    // Routine OFF for school crew when template day is OFF and no same-division absence needs cover
     const routineOffRows: Array<{
       employeeId: string
       workDate: string
@@ -636,95 +664,118 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
 
     let skippedPastDays = 0
     if (!allowPastEdit) {
-      for (let day = 1; day <= daysCount; day++) {
-        if (isPastDateString(formatDateString(year, month, day), todayStr)) {
+      for (const td of targetDates) {
+        if (isPastDateString(td.workDate, todayStr)) {
           skippedPastDays++
         }
       }
     }
 
     for (const emp of activeEmployees) {
-      for (let day = 1; day <= daysCount; day++) {
-        const workDate = formatDateString(year, month, day)
+      for (const { workDate, dow } of targetDates) {
         // Skip past dates unless past-date correction mode is unlocked
         if (!allowPastEdit && isPastDateString(workDate, todayStr)) {
           continue
         }
 
-        const dow = getIsoDayOfWeek(year, month, day)
+        const tplShift = templateMap.get(`${emp.id}:${dow}`)
 
-        if (
-          emp.employmentType === 'PART_TIME_WEEKEND' &&
-          isWeekendPartTimeOffDay(dow)
-        ) {
-          const absentKey = `${workDate}:${emp.primaryDivision}`
-          const queue = absentQueueByDateDiv.get(absentKey)
-          const absentToCover = queue?.shift()
-
-          if (absentToCover) {
-            const coverShift =
-              templateMap.get(`${absentToCover.employeeId}:${dow}`) ?? 'MALAM'
-            coverWorkRows.push({
+        if (emp.employmentType === 'PART_TIME_WEEKEND') {
+          // Explicit work shift set in template for school crew -> schedule directly
+          if (tplShift && isWorkShiftCode(tplShift)) {
+            schoolWorkRows.push({
               employeeId: emp.id,
               workDate,
-              shiftCode: coverShift,
-              notes: makeAutoCoverNote(
-                absentToCover.name,
-                absentToCover.shiftCode,
-              ),
+              shiftCode: tplShift,
             })
-          } else {
-            routineOffRows.push({
+            continue
+          }
+
+          // Otherwise, if explicitly OFF in template or default Mon-Thu OFF -> auto-cover or routine OFF
+          if (tplShift === 'OFF' || isWeekendPartTimeOffDay(dow)) {
+            const absentKey = `${workDate}:${emp.primaryDivision}`
+            const queue = absentQueueByDateDiv.get(absentKey)
+            const absentToCover = queue?.shift()
+
+            if (absentToCover) {
+              const absentTpl = templateMap.get(
+                `${absentToCover.employeeId}:${dow}`,
+              )
+              const coverShift: WorkShiftCode =
+                absentTpl && isWorkShiftCode(absentTpl) ? absentTpl : 'MALAM'
+              coverWorkRows.push({
+                employeeId: emp.id,
+                workDate,
+                shiftCode: coverShift,
+                notes: makeAutoCoverNote(
+                  absentToCover.name,
+                  absentToCover.shiftCode,
+                ),
+              })
+            } else {
+              routineOffRows.push({
+                employeeId: emp.id,
+                workDate,
+                shiftCode: 'OFF',
+              })
+            }
+          }
+          continue
+        }
+
+        if (emp.employmentType === 'STUDENT_EVENING') {
+          // Respect explicit template shift first; only fall back to MALAM on Mon-Thu if unset
+          if (tplShift && isWorkShiftCode(tplShift)) {
+            regularWorkRows.push({
               employeeId: emp.id,
               workDate,
-              shiftCode: 'OFF',
+              shiftCode: tplShift,
+            })
+          } else if (!tplShift && isStudentEveningNightOnlyDay(dow)) {
+            regularWorkRows.push({
+              employeeId: emp.id,
+              workDate,
+              shiftCode: 'MALAM',
             })
           }
           continue
         }
 
-        if (
-          emp.employmentType === 'STUDENT_EVENING' &&
-          isStudentEveningNightOnlyDay(dow)
-        ) {
-          workRows.push({
+        if (tplShift && isWorkShiftCode(tplShift)) {
+          regularWorkRows.push({
             employeeId: emp.id,
             workDate,
-            shiftCode: 'MALAM',
-          })
-          continue
-        }
-
-        const shiftCode = templateMap.get(`${emp.id}:${dow}`)
-        if (shiftCode) {
-          workRows.push({
-            employeeId: emp.id,
-            workDate,
-            shiftCode,
+            shiftCode: tplShift,
           })
         }
       }
     }
 
     const totalMatched =
-      workRows.length + coverWorkRows.length + routineOffRows.length
+      regularWorkRows.length +
+      schoolWorkRows.length +
+      coverWorkRows.length +
+      routineOffRows.length
     if (totalMatched === 0) {
       return {
         affected: 0,
         totalMatched: 0,
         preservedProtected: existingProtectedRows.length,
         skippedPastDays,
+        startDate,
+        endDate,
+        scopeLabel,
       }
     }
 
     if (overwriteExisting) {
       let affected = 0
 
-      // Preserve employee-chosen OFF, SAKIT, and IZIN days when updating work shifts
-      if (workRows.length > 0) {
+      // Preserve employee-chosen OFF, SAKIT, and IZIN days for regular/college crew
+      if (regularWorkRows.length > 0) {
         const updatedWork = await db
           .insert(shiftSchedules)
-          .values(workRows)
+          .values(regularWorkRows)
           .onConflictDoUpdate({
             target: [shiftSchedules.employeeId, shiftSchedules.workDate],
             set: {
@@ -738,7 +789,28 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
         affected += updatedWork.length
       }
 
-      // Assign Mon-Thu cover shifts for PART_TIME_WEEKEND crew covering absent same-division crew
+      // Apply explicit template work shifts for school crew (can upgrade routine OFF, preserves SAKIT/IZIN)
+      if (schoolWorkRows.length > 0) {
+        const updatedSchoolWork = await db
+          .insert(shiftSchedules)
+          .values(schoolWorkRows)
+          .onConflictDoUpdate({
+            target: [shiftSchedules.employeeId, shiftSchedules.workDate],
+            set: {
+              shiftCode: sql`excluded.shift_code`,
+              secondShiftCode: null,
+              assignedDivision: null,
+              notes: null,
+            },
+            setWhere: notInArray(shiftSchedules.shiftCode, [
+              ...ABSENCE_SHIFT_CODES,
+            ]),
+          })
+          .returning({ id: shiftSchedules.id })
+        affected += updatedSchoolWork.length
+      }
+
+      // Assign cover shifts for PART_TIME_WEEKEND crew covering absent same-division crew
       if (coverWorkRows.length > 0) {
         const updatedCover = await db
           .insert(shiftSchedules)
@@ -759,7 +831,7 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
         affected += updatedCover.length
       }
 
-      // Ensure Mon-Thu routine OFF for PART_TIME_WEEKEND crew when no cover needed (preserving SAKIT/IZIN)
+      // Ensure routine OFF for PART_TIME_WEEKEND crew when template is OFF & no cover needed (preserving SAKIT/IZIN)
       if (routineOffRows.length > 0) {
         const updatedOff = await db
           .insert(shiftSchedules)
@@ -785,11 +857,18 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
         totalMatched,
         preservedProtected: existingProtectedRows.length,
         skippedPastDays,
+        startDate,
+        endDate,
+        scopeLabel,
       }
     }
 
     let affected = 0
-    const nonCoverRows = [...workRows, ...routineOffRows]
+    const nonCoverRows = [
+      ...regularWorkRows,
+      ...schoolWorkRows,
+      ...routineOffRows,
+    ]
     if (nonCoverRows.length > 0) {
       const inserted = await db
         .insert(shiftSchedules)
@@ -801,7 +880,7 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
       affected += inserted.length
     }
     if (coverWorkRows.length > 0) {
-      // Even without overwriteExisting, upgrade an existing routine OFF on Mon-Thu to cover an absent same-division crew
+      // Even without overwriteExisting, upgrade an existing routine OFF to cover an absent same-division crew
       const insertedCover = await db
         .insert(shiftSchedules)
         .values(coverWorkRows)
@@ -822,5 +901,8 @@ export const generateMonthFromTemplate = createServerFn({ method: 'POST' })
       totalMatched,
       preservedProtected: existingProtectedRows.length,
       skippedPastDays,
+      startDate,
+      endDate,
+      scopeLabel,
     }
   })

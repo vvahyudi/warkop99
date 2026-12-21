@@ -66,7 +66,6 @@ function MasterDataPage() {
   const [search, setSearch] = useState('')
   const [divisionFilter, setDivisionFilter] = useState<string>('ALL')
 
-  // Employee dialog state
   const [empDialogOpen, setEmpDialogOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
   const [empName, setEmpName] = useState('')
@@ -78,7 +77,6 @@ function MasterDataPage() {
   const [empSortOrder, setEmpSortOrder] = useState('0')
   const [empActive, setEmpActive] = useState(true)
 
-  // Inventory item dialog state
   const [itemDialogOpen, setItemDialogOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null)
   const [itemName, setItemName] = useState('')
@@ -304,13 +302,13 @@ function MasterDataPage() {
       </div>
 
       <Tabs defaultValue="employees">
-        <TabsList>
+        <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
           <TabsTrigger value="employees" className="gap-1.5">
-            <Users className="h-3.5 w-3.5" />
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
             Kru Outlet ({activeEmp}/{totalEmp})
           </TabsTrigger>
           <TabsTrigger value="inventory" className="gap-1.5">
-            <Package className="h-3.5 w-3.5" />
+            <Package className="h-3.5 w-3.5" aria-hidden="true" />
             Item Inventori ({totalItems})
           </TabsTrigger>
         </TabsList>
@@ -319,9 +317,10 @@ function MasterDataPage() {
         <TabsContent value="employees" className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-56">
-                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <div className="relative flex-1 sm:flex-none sm:w-56">
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
                 <Input
+                  aria-label="Cari nama kru"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari nama kru..."
@@ -332,7 +331,10 @@ function MasterDataPage() {
                 value={divisionFilter}
                 onValueChange={setDivisionFilter}
               >
-                <SelectTrigger className="w-36 h-8 text-xs">
+                <SelectTrigger
+                  aria-label="Filter divisi"
+                  className="w-36"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -346,8 +348,8 @@ function MasterDataPage() {
               </Select>
             </div>
 
-            <Button size="sm" onClick={openAddEmployee}>
-              <Plus className="h-3.5 w-3.5" />
+            <Button onClick={openAddEmployee}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Tambah Kru
             </Button>
           </div>
@@ -359,8 +361,21 @@ function MasterDataPage() {
                   Memuat data kru...
                 </div>
               ) : filteredEmployees.length === 0 ? (
-                <div className="p-8 text-center text-xs text-muted-foreground">
-                  Tidak ada kru yang sesuai filter.
+                <div className="p-8 text-center text-xs text-muted-foreground space-y-2.5">
+                  <p>Tidak ada kru yang sesuai filter.</p>
+                  {(search.trim() !== '' || divisionFilter !== 'ALL') && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSearch('')
+                        setDivisionFilter('ALL')
+                      }}
+                    >
+                      Reset Filter
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -469,10 +484,10 @@ function MasterDataPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-7 px-2"
+                              className="md:h-7 px-2"
                               onClick={() => openEditEmployee(emp)}
                             >
-                              <Pencil className="h-3 w-3" />
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
                               Edit
                             </Button>
                           </td>
@@ -492,8 +507,8 @@ function MasterDataPage() {
             <p className="text-xs text-muted-foreground">
               Item aktif tampil di pilihan Dashboard dan Buku Stok Harian.
             </p>
-            <Button size="sm" onClick={openAddItem}>
-              <Plus className="h-3.5 w-3.5" />
+            <Button onClick={openAddItem}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Tambah Item
             </Button>
           </div>
@@ -565,10 +580,10 @@ function MasterDataPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-7 px-2"
+                              className="md:h-7 px-2"
                               onClick={() => openEditItem(item)}
                             >
-                              <Pencil className="h-3 w-3" />
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
                               Edit
                             </Button>
                           </td>

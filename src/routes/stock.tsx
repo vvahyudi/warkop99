@@ -1,14 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Pencil,
-  Plus,
-} from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
+import { MonthYearPicker } from '@/components/MonthYearPicker'
 import { StockEntryDialog } from '@/components/stock/StockEntryDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -148,7 +144,6 @@ function StockPage() {
     return map
   }, [dates, logByDate, stockQuery.data?.priorLog])
 
-  // Monthly KPI totals
   const monthlyKpis = useMemo(() => {
     let totalRestock = 0
     let totalCooked = 0
@@ -230,13 +225,15 @@ function StockPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Item Selector */}
           <Select
             value={selectedItem?.id ?? ''}
             onValueChange={(val) => setSelectedItemId(val)}
             disabled={!data || data.items.length === 0}
           >
-            <SelectTrigger className="w-40 h-8 text-xs font-medium">
+            <SelectTrigger
+              aria-label="Pilih item inventori"
+              className="w-full sm:w-44 font-medium"
+            >
               <SelectValue placeholder="Pilih item..." />
             </SelectTrigger>
             <SelectContent>
@@ -248,62 +245,23 @@ function StockPage() {
             </SelectContent>
           </Select>
 
-          {/* Month / Year Selector */}
-          <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handlePrevMonth}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </Button>
-            <Select
-              value={String(month)}
-              onValueChange={(val) => setMonth(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-32 border-0 shadow-none text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MONTH_NAMES_ID.map((name, i) => (
-                  <SelectItem key={name} value={String(i + 1)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(year)}
-              onValueChange={(val) => setYear(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-20 border-0 shadow-none text-xs font-medium tabular-nums">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {yearOptions.map((y) => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handleNextMonth}
-              aria-label="Bulan berikutnya"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
+          <div className="flex w-full sm:w-auto items-center gap-2">
+            <MonthYearPicker
+              month={month}
+              year={year}
+              yearOptions={yearOptions}
+              onMonthChange={setMonth}
+              onYearChange={setYear}
+              onPrev={handlePrevMonth}
+              onNext={handleNextMonth}
+              className="flex-1 sm:flex-none"
+            />
+
+            <Button variant="outline" onClick={() => setAddItemOpen(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Item Baru
             </Button>
           </div>
-
-          <Button size="sm" variant="outline" onClick={() => setAddItemOpen(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            Item Baru
-          </Button>
         </div>
       </div>
 
@@ -454,7 +412,7 @@ function StockPage() {
                             </span>
                             {!log && suggestion && (
                               <span
-                                className="text-[10px] text-blue-600/80 hidden xl:inline"
+                                className="text-[10px] text-slate-500 hidden xl:inline"
                                 title={`Saran opening: ${suggestion.qty} dari ${suggestion.fromDate}`}
                               >
                                 (→{suggestion.qty})
@@ -464,23 +422,23 @@ function StockPage() {
                         </td>
 
                         <td className="px-2.5 py-2 text-right tabular-nums">
-                          {log ? log.openingFreezerQty : '—'}
+                          {log ? log.openingFreezerQty : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums">
                           {log ? (
                             log.restockQty > 0 ? (
-                              <span className="font-medium text-blue-700">
+                              <span className="font-medium text-sky-700">
                                 +{log.restockQty}
                               </span>
                             ) : (
                               '0'
                             )
                           ) : (
-                            '—'
+                            '-'
                           )}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums">
-                          {log ? log.cookedQty : '—'}
+                          {log ? log.cookedQty : '-'}
                         </td>
                         <td
                           className={cn(
@@ -490,21 +448,21 @@ function StockPage() {
                               : 'text-foreground',
                           )}
                         >
-                          {metrics ? metrics.closingFreezer : '—'}
+                          {metrics ? metrics.closingFreezer : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums font-medium text-emerald-700">
-                          {log ? log.soldQty : '—'}
+                          {log ? log.soldQty : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums text-muted-foreground">
-                          {log ? log.wasteQty : '—'}
+                          {log ? log.wasteQty : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums font-medium bg-slate-50/80">
-                          {metrics ? metrics.theoreticalLeftover : '—'}
+                          {metrics ? metrics.theoreticalLeftover : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums">
                           {log && log.actualLeftoverQty !== null
                             ? log.actualLeftoverQty
-                            : '—'}
+                            : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums bg-slate-50/80">
                           {metrics && metrics.variance !== null ? (
@@ -522,7 +480,7 @@ function StockPage() {
                                 : metrics.variance}
                             </Badge>
                           ) : (
-                            <span className="text-muted-foreground/50">—</span>
+                            <span className="text-muted-foreground/50">-</span>
                           )}
                         </td>
                         <td className="px-3 py-2 text-muted-foreground max-w-[200px] truncate">
@@ -535,12 +493,12 @@ function StockPage() {
                           <Button
                             size="sm"
                             variant={log ? 'ghost' : 'outline'}
-                            className="h-6 px-2 text-[11px]"
+                            className="md:h-6 px-2 text-[11px]"
                             onClick={() => setEditingDate(d.dateStr)}
                           >
                             {log ? (
                               <>
-                                <Pencil className="h-3 w-3" />
+                                <Pencil className="h-3 w-3" aria-hidden="true" />
                                 Edit
                               </>
                             ) : (
@@ -645,7 +603,7 @@ function KpiTile({
 }) {
   const display =
     value === null
-      ? '—'
+      ? '-'
       : signed && value > 0
         ? `+${value}`
         : String(value)

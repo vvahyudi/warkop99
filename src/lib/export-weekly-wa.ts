@@ -22,38 +22,38 @@ interface CanvasShiftStyle {
 
 const CANVAS_SHIFT_STYLES: Record<ShiftCode, CanvasShiftStyle> = {
   PAGI: {
-    bg: '#FBBF24',
+    bg: '#F59E0B',
     border: '#D97706',
-    text: '#451A03',
-    subText: '#78350F',
+    text: '#1C1408',
+    subText: '#451A03',
   },
   MIDDLE: {
-    bg: '#0EA5E9',
-    border: '#0284C7',
+    bg: '#0369A1',
+    border: '#075985',
     text: '#FFFFFF',
     subText: '#E0F2FE',
   },
   MALAM: {
-    bg: '#4338CA',
-    border: '#312E81',
+    bg: '#312E81',
+    border: '#1E1B4B',
     text: '#FFFFFF',
     subText: '#C7D2FE',
   },
   OFF: {
-    bg: '#E2E8F0',
-    border: '#CBD5E1',
-    text: '#475569',
-    subText: '#64748B',
+    bg: '#ECEAE5',
+    border: '#D1CEC7',
+    text: '#57534E',
+    subText: '#57534E',
   },
   SAKIT: {
-    bg: '#E11D48',
-    border: '#BE123C',
+    bg: '#DC2626',
+    border: '#B91C1C',
     text: '#FFFFFF',
-    subText: '#FFE4E6',
+    subText: '#FEE2E2',
   },
   IZIN: {
-    bg: '#F97316',
-    border: '#EA580C',
+    bg: '#C2410C',
+    border: '#9A3412',
     text: '#FFFFFF',
     subText: '#FFEDD5',
   },
@@ -63,15 +63,36 @@ const CANVAS_DIVISION_STYLES: Record<
   Division,
   { bg: string; accent: string; text: string }
 > = {
-  BAR: { bg: '#FEF3C7', accent: '#D97706', text: '#92400E' },
-  DAPUR: { bg: '#FFE4E6', accent: '#E11D48', text: '#9F1239' },
-  WAITERS: { bg: '#D1FAE5', accent: '#059669', text: '#065F46' },
-  KASIR: { bg: '#E0F2FE', accent: '#0284C7', text: '#075985' },
-  MULTI: { bg: '#EDE9FE', accent: '#7C3AED', text: '#5B21B6' },
+  BAR: {
+    bg: '#FFFBEB',
+    accent: '#F59E0B',
+    text: '#B45309',
+  },
+  DAPUR: {
+    bg: '#FEF5F3',
+    accent: '#E05A3F',
+    text: '#B83D24',
+  },
+  WAITERS: {
+    bg: '#F1FBF8',
+    accent: '#0F9D7A',
+    text: '#0B7A5E',
+  },
+  KASIR: {
+    bg: '#F0F9FF',
+    accent: '#0369A1',
+    text: '#0369A1',
+  },
+  MULTI: {
+    bg: '#F8FAFC',
+    accent: '#475569',
+    text: '#334155',
+  },
 }
 
-const FONT_STACK =
-  '"Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif'
+const FONT_SANS =
+  '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+const FONT_DISPLAY = '"Roboto Slab", Georgia, serif'
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -138,13 +159,28 @@ function formatWibTimestamp(): string {
   }).format(new Date())
 }
 
-// ============================================================
-// CRISP 2× HIGH-DPI PNG GENERATOR (FOR WHATSAPP GROUP)
-// ============================================================
+async function ensurePosterFontsLoaded() {
+  if (typeof document === 'undefined' || !('fonts' in document)) return
+  try {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load(`800 30px ${FONT_DISPLAY}`),
+        document.fonts.load(`700 14px ${FONT_SANS}`),
+        document.fonts.load(`800 14px ${FONT_SANS}`),
+        document.fonts.ready,
+      ]),
+      new Promise((resolve) => setTimeout(resolve, 1500)),
+    ])
+  } catch {
+    // Proceed cleanly with system fallback fonts if font loading fails
+  }
+}
 
 export async function renderWeeklySchedulePngBlob(
   data: WeeklyRosterData,
 ): Promise<Blob> {
+  await ensurePosterFontsLoaded()
+
   const weekDates = getWeekDates(data.startDate)
   const groups = groupByDivision(data.employees)
   const scheduleMap = new Map<string, ShiftSchedule>()
@@ -152,7 +188,7 @@ export async function renderWeeklySchedulePngBlob(
     scheduleMap.set(`${s.employeeId}:${s.workDate}`, s)
   }
 
-  // Collect concise notes/cover highlights for footer callout
+  // Collect concise cover / note callouts for footer
   const noteItems: string[] = []
   for (const group of groups) {
     for (const emp of group.employees) {
@@ -164,199 +200,249 @@ export async function renderWeeklySchedulePngBlob(
           parts.push(`Cover ${DIVISION_META[s.assignedDivision].label}`)
         }
         if (s.notes) {
-          parts.push(s.notes)
+          parts.push(shortenNoteForCell(s.notes))
         }
         if (parts.length > 0) {
           noteItems.push(
-            `${d.shortDay} ${d.shortDate} · ${emp.name}: ${parts.join(' — ')}`,
+            `${d.shortDay} ${d.day}: ${emp.name} (${parts.join(' · ')})`,
           )
         }
       }
     }
   }
 
-  const displayedNotes = noteItems.slice(0, 8)
-  const extraNotesCount = Math.max(0, noteItems.length - displayedNotes.length)
-
-  // Layout geometry (logical pixels, rendered at 2× DPR)
+  // Exact 920px card layout (rendered at 2x DPR for crisp WhatsApp readability)
   const SCALE = 2
-  const WIDTH = 1140
-  const PAD = 26
-  const CARD_W = WIDTH - PAD * 2
-  const CREW_COL_W = 224
-  const DAY_COL_W = (CARD_W - CREW_COL_W) / 7
+  const OUTER_PAD = 14
+  const CARD_W = 920
+  const WIDTH = CARD_W + OUTER_PAD * 2 // 948px logical -> 1896px @ 2x
+  const CARD_X = OUTER_PAD
+  const CARD_Y = OUTER_PAD
+  const CARD_RADIUS = 14
 
-  const HEADER_H = 104
-  const THEAD_H = 54
-  const DIV_ROW_H = 32
-  const EMP_ROW_H = 52
-  const TFOOT_H = 48
-  const NOTE_LINE_H = 20
-  const NOTES_BLOCK_H =
-    displayedNotes.length > 0
-      ? 36 +
-        Math.ceil(displayedNotes.length / 2) * NOTE_LINE_H +
-        (extraNotesCount > 0 ? 18 : 0) +
-        14
-      : 0
-  const FOOTER_H = 38
+  const CARD_PAD_X = 18
+  const CARD_PAD_Y = 16
+  const INNER_X = CARD_X + CARD_PAD_X
+  const INNER_W = CARD_W - CARD_PAD_X * 2 // 884px
 
-  const totalEmpRows = groups.reduce((acc, g) => acc + g.employees.length, 0)
+  const HEADER_H = 74
+  const HEADER_GAP = 14
+  const THEAD_H = 42
+  const EMP_ROW_H = 38 // 5px top + 28px pill + 5px bottom
+  const TFOOT_H = 44
+  const FOOTER_GAP = 12
+  const CARD_FOOTER_H = 26
+
+  const totalEmpRows = Math.max(
+    1,
+    groups.reduce((acc, g) => acc + g.employees.length, 0),
+  )
+  const TABLE_H = THEAD_H + totalEmpRows * EMP_ROW_H + TFOOT_H
   const CARD_H =
+    CARD_PAD_Y +
     HEADER_H +
-    THEAD_H +
-    groups.length * DIV_ROW_H +
-    totalEmpRows * EMP_ROW_H +
-    TFOOT_H +
-    NOTES_BLOCK_H +
-    FOOTER_H
-  const HEIGHT = CARD_H + PAD * 2
+    HEADER_GAP +
+    TABLE_H +
+    FOOTER_GAP +
+    CARD_FOOTER_H +
+    CARD_PAD_Y
+  const HEIGHT = CARD_H + OUTER_PAD * 2
+
+  const DIV_COL_W = 76
+  const NAME_COL_W = 90
+  const DAY_COL_W = (INNER_W - DIV_COL_W - NAME_COL_W) / 7 // ~102.57px
 
   const canvas = document.createElement('canvas')
-  canvas.width = WIDTH * SCALE
-  canvas.height = HEIGHT * SCALE
+  canvas.width = Math.round(WIDTH * SCALE)
+  canvas.height = Math.round(HEIGHT * SCALE)
   const ctx = canvas.getContext('2d')
   if (!ctx) {
     throw new Error('Browser tidak mendukung Canvas 2D untuk membuat gambar.')
   }
   ctx.scale(SCALE, SCALE)
 
-  // Outer canvas background
-  ctx.fillStyle = '#F1F5F9'
+  ctx.fillStyle = '#F5F1EA'
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
-  // Main rounded card with subtle border
   ctx.save()
-  drawRoundedRect(ctx, PAD, PAD, CARD_W, CARD_H, 14)
+  ctx.shadowColor = 'rgba(28, 25, 23, 0.05)'
+  ctx.shadowBlur = 20
+  ctx.shadowOffsetY = 4
+  drawRoundedRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS)
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fill()
+  ctx.restore()
+
+  drawRoundedRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS)
+  ctx.strokeStyle = '#E6E0D6'
+  ctx.lineWidth = 1
+  ctx.stroke()
+
+  const HEADER_Y = CARD_Y + CARD_PAD_Y
+
+  drawRoundedRect(ctx, INNER_X, HEADER_Y + 5, 16, 2.5, 1.25)
+  ctx.fillStyle = '#E05A3F'
+  ctx.fill()
+
+  ctx.font = `800 10.5px ${FONT_SANS}`
+  ctx.fillStyle = '#B84A27'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('WARKOP99 · OPERASIONAL OUTLET', INNER_X + 24, HEADER_Y + 6.5)
+
+  ctx.font = `800 25px ${FONT_DISPLAY}`
+  ctx.fillStyle = '#1C1917'
+  ctx.fillText('Jadwal Shift Mingguan', INNER_X, HEADER_Y + 32)
+
+  const weekInfo = getWeekOfMonthInfo(data.startDate)
+  const weekPillText = weekInfo.label
+  ctx.font = `700 11px ${FONT_SANS}`
+  const weekPillW = Math.ceil(ctx.measureText(weekPillText).width) + 20
+  const weekPillH = 20
+  const weekPillY = HEADER_Y + 52
+
+  drawRoundedRect(ctx, INNER_X, weekPillY, weekPillW, weekPillH, 10)
+  ctx.fillStyle = '#1C1917'
+  ctx.fill()
+  ctx.fillStyle = '#FFFFFF'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(weekPillText, INNER_X + weekPillW / 2, weekPillY + weekPillH / 2)
+
+  ctx.font = `600 12px ${FONT_SANS}`
+  ctx.fillStyle = '#57534E'
+  ctx.textAlign = 'left'
+  ctx.fillText(
+    `Senin – Minggu, ${formatWeekRangeId(data.startDate, data.endDate)}`,
+    INNER_X + weekPillW + 8,
+    weekPillY + weekPillH / 2,
+  )
+
+  const shiftLegend: Array<{
+    code: ShiftCode
+    short: string
+    name: string
+    time: string
+  }> = [
+    {
+      code: 'PAGI',
+      short: 'PGI',
+      name: 'Pagi',
+      time: SHIFT_META.PAGI.timeRange,
+    },
+    {
+      code: 'MIDDLE',
+      short: 'MDL',
+      name: 'Middle',
+      time: SHIFT_META.MIDDLE.timeRange,
+    },
+    {
+      code: 'MALAM',
+      short: 'MLM',
+      name: 'Malam',
+      time: SHIFT_META.MALAM.timeRange,
+    },
+  ]
+
+  const chipW = 114
+  const chipH = 34
+  const chipGap = 6
+  const totalChipsW =
+    chipW * shiftLegend.length + chipGap * (shiftLegend.length - 1)
+  let chipX = INNER_X + INNER_W - totalChipsW
+  const chipY = HEADER_Y + 12
+
+  for (const item of shiftLegend) {
+    const st = CANVAS_SHIFT_STYLES[item.code]
+    drawRoundedRect(ctx, chipX, chipY, chipW, chipH, 8)
+    ctx.fillStyle = '#FAF8F5'
+    ctx.fill()
+    ctx.strokeStyle = '#E6E0D6'
+    ctx.lineWidth = 1
+    ctx.stroke()
+
+    // Colored short code badge inside chip
+    drawRoundedRect(ctx, chipX + 7, chipY + 8, 33, 18, 4)
+    ctx.fillStyle = st.bg
+    ctx.fill()
+    ctx.font = `800 10px ${FONT_SANS}`
+    ctx.fillStyle = st.text
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(item.short, chipX + 7 + 16.5, chipY + 17.5)
+
+    ctx.textAlign = 'left'
+    ctx.font = `700 10.5px ${FONT_SANS}`
+    ctx.fillStyle = '#1C1917'
+    ctx.fillText(item.name, chipX + 46, chipY + 12)
+
+    ctx.font = `500 9.5px ${FONT_SANS}`
+    ctx.fillStyle = '#6E6A63'
+    ctx.fillText(item.time, chipX + 46, chipY + 24)
+
+    chipX += chipW + chipGap
+  }
+
+  // Secondary legend aligned under the 3 chips
+  ctx.font = `500 10.5px ${FONT_SANS}`
+  ctx.fillStyle = '#6E6A63'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(
+    'OFF = Libur · SKT = Sakit · IZN = Izin · 2× = Double Shift',
+    INNER_X + INNER_W,
+    weekPillY + weekPillH / 2,
+  )
+
+  const tableTopY = HEADER_Y + HEADER_H + HEADER_GAP
+  const cellPx = 5
+  const cellPy = 5
+
+  ctx.save()
+  drawRoundedRect(ctx, INNER_X, tableTopY, INNER_W, TABLE_H, 10)
   ctx.fillStyle = '#FFFFFF'
   ctx.fill()
   ctx.clip()
 
-  let y = PAD
+  ctx.fillStyle = '#FAF8F5'
+  ctx.fillRect(INNER_X, tableTopY, INNER_W, THEAD_H)
 
-  // 1) Dark Slate Header Banner
-  ctx.fillStyle = '#0F172A'
-  ctx.fillRect(PAD, y, CARD_W, HEADER_H)
-
-  // Brand tag pill
-  drawRoundedRect(ctx, PAD + 22, y + 18, 96, 24, 6)
-  ctx.fillStyle = '#F59E0B'
-  ctx.fill()
-  ctx.font = `800 11px ${FONT_STACK}`
-  ctx.fillStyle = '#0F172A'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('WARKOP99', PAD + 22 + 48, y + 30)
-
-  // Title
-  ctx.font = `700 20px ${FONT_STACK}`
-  ctx.fillStyle = '#FFFFFF'
+  ctx.font = `700 10.5px ${FONT_SANS}`
+  ctx.fillStyle = '#6E6A63'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText('JADWAL SHIFT MINGGUAN', PAD + 130, y + 30)
-
-  // Date range subtitle
-  const weekInfo = getWeekOfMonthInfo(data.startDate)
-  const weekRangeLabel = `${weekInfo.label} · Senin–Minggu, ${formatWeekRangeId(data.startDate, data.endDate)}`
-  ctx.font = `500 13px ${FONT_STACK}`
-  ctx.fillStyle = '#CBD5E1'
-  ctx.fillText(weekRangeLabel, PAD + 22, y + 70)
-
-  // Shift hours legend pills on right side of header
-  const legendItems: Array<{ code: ShiftCode; text: string }> = [
-    { code: 'PAGI', text: `PGI  ${SHIFT_META.PAGI.timeRange}` },
-    { code: 'MIDDLE', text: `MDL  ${SHIFT_META.MIDDLE.timeRange}` },
-    { code: 'MALAM', text: `MLM  ${SHIFT_META.MALAM.timeRange}` },
-  ]
-  ctx.font = `700 11px ${FONT_STACK}`
-  const pillH = 26
-  const pillGap = 8
-  const pillWidths = legendItems.map(
-    (item) => Math.ceil(ctx.measureText(item.text).width) + 22,
-  )
-  const totalLegendW =
-    pillWidths.reduce((a, b) => a + b, 0) + pillGap * (legendItems.length - 1)
-  let lx = PAD + CARD_W - 22 - totalLegendW
-  const ly = y + 20
-
-  legendItems.forEach((item, idx) => {
-    const pw = pillWidths[idx]
-    const style = CANVAS_SHIFT_STYLES[item.code]
-    drawRoundedRect(ctx, lx, ly, pw, pillH, 6)
-    ctx.fillStyle = style.bg
-    ctx.fill()
-    ctx.fillStyle = style.text
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(item.text, lx + pw / 2, ly + pillH / 2)
-    lx += pw + pillGap
-  })
-
-  // Secondary legend (OFF / Sakit / Izin / 2x) underneath on right
-  ctx.font = `500 11px ${FONT_STACK}`
-  ctx.fillStyle = '#94A3B8'
-  ctx.textAlign = 'right'
-  ctx.fillText(
-    'OFF = Libur  ·  SKT = Sakit  ·  IZN = Izin  ·  2× = Double Shift',
-    PAD + CARD_W - 22,
-    y + 70,
-  )
-
-  y += HEADER_H
-
-  // 2) Table Header Row
-  ctx.fillStyle = '#F8FAFC'
-  ctx.fillRect(PAD, y, CARD_W, THEAD_H)
-
-  ctx.strokeStyle = '#CBD5E1'
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.moveTo(PAD, y + THEAD_H)
-  ctx.lineTo(PAD + CARD_W, y + THEAD_H)
-  ctx.stroke()
-
-  // Crew header text
-  ctx.font = `700 12px ${FONT_STACK}`
-  ctx.fillStyle = '#334155'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('KRU & DIVISI', PAD + 18, y + THEAD_H / 2)
-
-  // Vertical divider after crew column
-  ctx.beginPath()
-  ctx.moveTo(PAD + CREW_COL_W, y)
-  ctx.lineTo(PAD + CREW_COL_W, y + THEAD_H)
-  ctx.stroke()
+  ctx.fillText('DIVISI', INNER_X + 10, tableTopY + THEAD_H / 2)
+  ctx.fillText('NAMA KRU', INNER_X + DIV_COL_W + 10, tableTopY + THEAD_H / 2)
 
   weekDates.forEach((d, idx) => {
-    const cx = PAD + CREW_COL_W + idx * DAY_COL_W
+    const cx = INNER_X + DIV_COL_W + NAME_COL_W + idx * DAY_COL_W
     if (d.isWeekend) {
-      ctx.fillStyle = '#FFFBEB'
-      ctx.fillRect(cx + 0.5, y, DAY_COL_W - 1, THEAD_H - 1)
+      ctx.fillStyle = '#FBEBD8'
+      ctx.fillRect(cx, tableTopY, DAY_COL_W, THEAD_H)
     }
 
-    ctx.font = `700 13px ${FONT_STACK}`
-    ctx.fillStyle = d.isWeekend ? '#B45309' : '#0F172A'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(d.label, cx + DAY_COL_W / 2, y + 19)
+    ctx.font = `700 12px ${FONT_SANS}`
+    ctx.fillStyle = d.isWeekend ? '#B44C1E' : '#1C1917'
+    ctx.fillText(d.label, cx + DAY_COL_W / 2, tableTopY + 15)
 
-    ctx.font = `600 11.5px ${FONT_STACK}`
-    ctx.fillStyle = d.isWeekend ? '#D97706' : '#64748B'
-    ctx.fillText(d.shortDate, cx + DAY_COL_W / 2, y + 38)
-
-    if (idx > 0) {
-      ctx.strokeStyle = '#E2E8F0'
-      ctx.beginPath()
-      ctx.moveTo(cx, y)
-      ctx.lineTo(cx, y + THEAD_H)
-      ctx.stroke()
-    }
+    ctx.font = d.isWeekend
+      ? `600 10.5px ${FONT_SANS}`
+      : `500 10.5px ${FONT_SANS}`
+    ctx.fillStyle = d.isWeekend ? 'rgba(180, 76, 30, 0.85)' : '#6E6A63'
+    ctx.fillText(d.shortDate, cx + DAY_COL_W / 2, tableTopY + 29)
   })
 
-  y += THEAD_H
+  // Header bottom border (1.5px solid #D5CEC2)
+  ctx.strokeStyle = '#D5CEC2'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(INNER_X, tableTopY + THEAD_H)
+  ctx.lineTo(INNER_X + INNER_W, tableTopY + THEAD_H)
+  ctx.stroke()
 
-  // Track daily work headcount for footer
+  // Track daily active headcount for TFOOT
   const dailyWorkCounts = weekDates.map(() => ({
     PAGI: 0,
     MIDDLE: 0,
@@ -364,99 +450,69 @@ export async function renderWeeklySchedulePngBlob(
     OFF: 0,
   }))
 
-  // 3) Division Groups + Employee Rows
-  let globalRowIndex = 0
-  for (const group of groups) {
+  let currentY = tableTopY + THEAD_H
+
+  groups.forEach((group, gIdx) => {
+    const isLastGroup = gIdx === groups.length - 1
     const divMeta = DIVISION_META[group.division]
     const divStyle = CANVAS_DIVISION_STYLES[group.division]
+    const groupH = group.employees.length * EMP_ROW_H
 
-    // Division header bar
     ctx.fillStyle = divStyle.bg
-    ctx.fillRect(PAD, y, CARD_W, DIV_ROW_H)
-    ctx.fillStyle = divStyle.accent
-    ctx.fillRect(PAD, y, 5, DIV_ROW_H)
+    ctx.fillRect(INNER_X, currentY, DIV_COL_W, groupH)
 
-    ctx.font = `800 11.5px ${FONT_STACK}`
-    ctx.fillStyle = divStyle.text
+    ctx.fillStyle = divStyle.accent
+    ctx.fillRect(INNER_X, currentY, 4, groupH)
+
+    const divTextX = INNER_X + 10
+    const divMidY = currentY + groupH / 2
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    ctx.fillText(
-      `${divMeta.label.toUpperCase()}  ·  ${group.employees.length} KRU`,
-      PAD + 18,
-      y + DIV_ROW_H / 2,
-    )
+    ctx.font = `800 11px ${FONT_SANS}`
+    ctx.fillStyle = divStyle.text
+    ctx.fillText(divMeta.label.toUpperCase(), divTextX, divMidY - 6)
 
-    ctx.strokeStyle = '#CBD5E1'
-    ctx.beginPath()
-    ctx.moveTo(PAD, y + DIV_ROW_H)
-    ctx.lineTo(PAD + CARD_W, y + DIV_ROW_H)
-    ctx.stroke()
+    ctx.font = `500 10px ${FONT_SANS}`
+    ctx.fillStyle = '#6E6A63'
+    ctx.fillText(`${group.employees.length} kru`, divTextX, divMidY + 7)
 
-    y += DIV_ROW_H
+    group.employees.forEach((emp, eIdx) => {
+      const rowY = currentY + eIdx * EMP_ROW_H
+      const isLastInGroup = eIdx === group.employees.length - 1
 
-    for (const emp of group.employees) {
-      const rowBg = globalRowIndex % 2 === 1 ? '#F8FAFC' : '#FFFFFF'
-      globalRowIndex++
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillRect(INNER_X + DIV_COL_W, rowY, NAME_COL_W, EMP_ROW_H)
 
-      ctx.fillStyle = rowBg
-      ctx.fillRect(PAD, y, CARD_W, EMP_ROW_H)
-
-      // Crew name + role hint
-      ctx.font = `700 13.5px ${FONT_STACK}`
-      ctx.fillStyle = '#0F172A'
+      ctx.font = `700 13.5px ${FONT_SANS}`
+      ctx.fillStyle = '#1C1917'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
-      const roleLabel =
-        emp.employmentType === 'PART_TIME_WEEKEND'
-          ? 'Sekolah · Jum–Min / Cover'
-          : emp.employmentType === 'STUDENT_EVENING'
-            ? 'Kuliah · Malam Sen–Kam'
-            : 'Reguler'
-
       ctx.fillText(
-        truncateText(ctx, emp.name, CREW_COL_W - 28),
-        PAD + 18,
-        y + 19,
+        truncateText(ctx, emp.name, NAME_COL_W - 18),
+        INNER_X + DIV_COL_W + 10,
+        rowY + EMP_ROW_H / 2,
       )
-      ctx.font = `500 10.5px ${FONT_STACK}`
-      ctx.fillStyle =
-        emp.employmentType === 'PART_TIME_WEEKEND'
-          ? '#6D28D9'
-          : emp.employmentType === 'STUDENT_EVENING'
-            ? '#4338CA'
-            : '#64748B'
-      ctx.fillText(roleLabel, PAD + 18, y + 36)
 
-      // Vertical border after crew column
-      ctx.strokeStyle = '#CBD5E1'
-      ctx.beginPath()
-      ctx.moveTo(PAD + CREW_COL_W, y)
-      ctx.lineTo(PAD + CREW_COL_W, y + EMP_ROW_H)
-      ctx.stroke()
+      weekDates.forEach((d, dIdx) => {
+        const cx = INNER_X + DIV_COL_W + NAME_COL_W + dIdx * DAY_COL_W
 
-      // 7 Day Shift Pills
-      weekDates.forEach((d, idx) => {
-        const cx = PAD + CREW_COL_W + idx * DAY_COL_W
-        if (idx > 0) {
-          ctx.strokeStyle = '#E2E8F0'
-          ctx.beginPath()
-          ctx.moveTo(cx, y)
-          ctx.lineTo(cx, y + EMP_ROW_H)
-          ctx.stroke()
+        if (d.isWeekend) {
+          ctx.fillStyle = '#FDF7EF'
+          ctx.fillRect(cx, rowY, DAY_COL_W, EMP_ROW_H)
         }
 
         const sched = scheduleMap.get(`${emp.id}:${d.dateStr}`)
         if (!sched) {
-          ctx.font = `500 13px ${FONT_STACK}`
-          ctx.fillStyle = '#CBD5E1'
+          ctx.font = `500 12px ${FONT_SANS}`
+          ctx.fillStyle = '#D1CEC7'
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
-          ctx.fillText('—', cx + DAY_COL_W / 2, y + EMP_ROW_H / 2)
+          ctx.fillText('-', cx + DAY_COL_W / 2, rowY + EMP_ROW_H / 2)
           return
         }
 
         // Accumulate daily counts
-        const bucket = dailyWorkCounts[idx]
+        const bucket = dailyWorkCounts[dIdx]
         if (sched.shiftCode === 'PAGI') bucket.PAGI++
         else if (sched.shiftCode === 'MIDDLE') bucket.MIDDLE++
         else if (sched.shiftCode === 'MALAM') bucket.MALAM++
@@ -473,193 +529,219 @@ export async function renderWeeklySchedulePngBlob(
           else if (sched.secondShiftCode === 'MALAM') bucket.MALAM++
         }
 
-        const style = CANVAS_SHIFT_STYLES[sched.shiftCode]
-        const px = cx + 6
-        const py = y + 7
-        const pw = DAY_COL_W - 12
-        const ph = EMP_ROW_H - 14
-
-        drawRoundedRect(ctx, px, py, pw, ph, 7)
-        ctx.fillStyle = style.bg
-        ctx.fill()
-        ctx.strokeStyle = style.border
-        ctx.lineWidth = 1
-        ctx.stroke()
-
-        const mainText =
-          hasDouble && sched.secondShiftCode
-            ? `${SHIFT_META[sched.shiftCode].short}+${SHIFT_META[sched.secondShiftCode].short} (2×)`
-            : SHIFT_META[sched.shiftCode].short
-
-        const subText = sched.assignedDivision
+        const extraNote = sched.assignedDivision
           ? `→ ${DIVISION_META[sched.assignedDivision].label}`
           : sched.notes
             ? shortenNoteForCell(sched.notes)
             : null
 
+        const subText = hasDouble
+          ? extraNote
+            ? `2× · ${extraNote}`
+            : 'Double (2×)'
+          : extraNote
+
+        const style = CANVAS_SHIFT_STYLES[sched.shiftCode]
+        const localPy = subText ? 3 : cellPy
+        const px = cx + cellPx
+        const py = rowY + localPy
+        const pw = DAY_COL_W - cellPx * 2
+        const ph = EMP_ROW_H - localPy * 2
+
+        drawRoundedRect(ctx, px, py, pw, ph, 7)
+        ctx.fillStyle = style.bg
+        ctx.fill()
+
+        // Dashed border on OFF pill matching .pill-OFF
+        if (sched.shiftCode === 'OFF') {
+          ctx.save()
+          ctx.setLineDash([4, 3])
+          ctx.strokeStyle = style.border
+          ctx.lineWidth = 1
+          drawRoundedRect(ctx, px + 0.5, py + 0.5, pw - 1, ph - 1, 7)
+          ctx.stroke()
+          ctx.restore()
+        }
+
+        const mainText =
+          hasDouble && sched.secondShiftCode
+            ? `${SHIFT_META[sched.shiftCode].short}+${SHIFT_META[sched.secondShiftCode].short}`
+            : SHIFT_META[sched.shiftCode].short
+
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
 
         if (subText) {
-          ctx.font = `800 12px ${FONT_STACK}`
+          ctx.font = `800 10.5px ${FONT_SANS}`
           ctx.fillStyle = style.text
-          ctx.fillText(mainText, px + pw / 2, py + 13)
+          ctx.fillText(mainText, px + pw / 2, py + ph * 0.34)
 
-          ctx.font = `600 9.5px ${FONT_STACK}`
+          ctx.font = `600 8.5px ${FONT_SANS}`
           ctx.fillStyle = style.subText
           ctx.fillText(
             truncateText(ctx, subText, pw - 10),
             px + pw / 2,
-            py + 28,
+            py + ph * 0.74,
           )
         } else {
-          ctx.font = `800 13px ${FONT_STACK}`
+          ctx.font = `${sched.shiftCode === 'OFF' ? '700' : '800'} 12.5px ${FONT_SANS}`
           ctx.fillStyle = style.text
-          ctx.fillText(mainText, px + pw / 2, py + ph / 2)
+          ctx.fillText(
+            truncateText(ctx, mainText, pw - 8),
+            px + pw / 2,
+            py + ph / 2 + 0.5,
+          )
         }
       })
 
-      // Row bottom divider
-      ctx.strokeStyle = '#E2E8F0'
-      ctx.lineWidth = 1
+      // Subtle row separator between employees within the same division (#EFECE6)
+      if (!isLastInGroup) {
+        ctx.strokeStyle = '#EFECE6'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(INNER_X + DIV_COL_W, rowY + EMP_ROW_H)
+        ctx.lineTo(INNER_X + INNER_W, rowY + EMP_ROW_H)
+        ctx.stroke()
+      }
+    })
+
+    // Vertical divider right of Division column (#ECE7DF)
+    ctx.strokeStyle = '#ECE7DF'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(INNER_X + DIV_COL_W, currentY)
+    ctx.lineTo(INNER_X + DIV_COL_W, currentY + groupH)
+    ctx.stroke()
+
+    // Vertical divider right of Crew Name column (#F0ECE5)
+    ctx.strokeStyle = '#F0ECE5'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(INNER_X + DIV_COL_W + NAME_COL_W, currentY)
+    ctx.lineTo(INNER_X + DIV_COL_W + NAME_COL_W, currentY + groupH)
+    ctx.stroke()
+
+    // Stronger 2px divider between divisions (#D5CEC2)
+    if (!isLastGroup) {
+      ctx.strokeStyle = '#D5CEC2'
+      ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.moveTo(PAD, y + EMP_ROW_H)
-      ctx.lineTo(PAD + CARD_W, y + EMP_ROW_H)
+      ctx.moveTo(INNER_X, currentY + groupH)
+      ctx.lineTo(INNER_X + INNER_W, currentY + groupH)
       ctx.stroke()
-
-      y += EMP_ROW_H
     }
-  }
 
-  // 4) Daily Headcount Summary Footer
-  ctx.fillStyle = '#F1F5F9'
-  ctx.fillRect(PAD, y, CARD_W, TFOOT_H)
-  ctx.strokeStyle = '#CBD5E1'
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.moveTo(PAD, y)
-  ctx.lineTo(PAD + CARD_W, y)
-  ctx.stroke()
+    currentY += groupH
+  })
 
-  ctx.font = `700 11.5px ${FONT_STACK}`
-  ctx.fillStyle = '#0F172A'
+  const tfootY = currentY
+  ctx.fillStyle = '#FAF8F5'
+  ctx.fillRect(INNER_X, tfootY, INNER_W, TFOOT_H)
+
+  ctx.font = `800 10.5px ${FONT_SANS}`
+  ctx.fillStyle = '#44403C'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText('TOTAL MASUK / HARI', PAD + 18, y + 17)
-  ctx.font = `500 10px ${FONT_STACK}`
-  ctx.fillStyle = '#64748B'
-  ctx.fillText('PGI · MDL · MLM', PAD + 18, y + 34)
+  ctx.fillText('TOTAL SHIFT / HARI', INNER_X + 10, tfootY + TFOOT_H / 2)
 
+  // Vertical divider right of label
+  ctx.strokeStyle = '#ECE7DF'
   ctx.lineWidth = 1
   ctx.beginPath()
-  ctx.moveTo(PAD + CREW_COL_W, y)
-  ctx.lineTo(PAD + CREW_COL_W, y + TFOOT_H)
+  ctx.moveTo(INNER_X + DIV_COL_W + NAME_COL_W, tfootY)
+  ctx.lineTo(INNER_X + DIV_COL_W + NAME_COL_W, tfootY + TFOOT_H)
   ctx.stroke()
 
-  weekDates.forEach((_, idx) => {
-    const cx = PAD + CREW_COL_W + idx * DAY_COL_W
-    if (idx > 0) {
-      ctx.strokeStyle = '#CBD5E1'
-      ctx.beginPath()
-      ctx.moveTo(cx, y)
-      ctx.lineTo(cx, y + TFOOT_H)
-      ctx.stroke()
+  weekDates.forEach((d, idx) => {
+    const cx = INNER_X + DIV_COL_W + NAME_COL_W + idx * DAY_COL_W
+    if (d.isWeekend) {
+      ctx.fillStyle = '#FDF7EF'
+      ctx.fillRect(cx, tfootY, DAY_COL_W, TFOOT_H)
     }
+
     const c = dailyWorkCounts[idx]
     const totalActive = c.PAGI + c.MIDDLE + c.MALAM
-    ctx.font = `800 12px ${FONT_STACK}`
-    ctx.fillStyle = '#0F172A'
+
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(`${totalActive} shift`, cx + DAY_COL_W / 2, y + 16)
+    ctx.font = `800 12px ${FONT_SANS}`
+    ctx.fillStyle = '#1C1917'
+    ctx.fillText(`${totalActive} shift`, cx + DAY_COL_W / 2, tfootY + 15)
 
-    ctx.font = `600 9.5px ${FONT_STACK}`
-    ctx.fillStyle = '#475569'
+    ctx.font = `600 9.5px ${FONT_SANS}`
+    ctx.fillStyle = '#57534E'
     ctx.fillText(
       `${c.PAGI} PGI · ${c.MIDDLE} MDL · ${c.MALAM} MLM`,
       cx + DAY_COL_W / 2,
-      y + 34,
+      tfootY + 30,
     )
   })
 
-  y += TFOOT_H
-
-  // 5) Optional Cover / Notes Summary Section
-  if (displayedNotes.length > 0) {
-    ctx.fillStyle = '#FFFBEB'
-    ctx.fillRect(PAD, y, CARD_W, NOTES_BLOCK_H)
-    ctx.strokeStyle = '#FDE68A'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(PAD, y)
-    ctx.lineTo(PAD + CARD_W, y)
-    ctx.stroke()
-
-    ctx.font = `700 11.5px ${FONT_STACK}`
-    ctx.fillStyle = '#92400E'
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('CATATAN & COVER MINGGU INI', PAD + 18, y + 20)
-
-    const colW = (CARD_W - 44) / 2
-    ctx.font = `500 11.5px ${FONT_STACK}`
-    ctx.fillStyle = '#78350F'
-    displayedNotes.forEach((line, idx) => {
-      const col = idx % 2
-      const row = Math.floor(idx / 2)
-      const nx = PAD + 18 + col * (colW + 12)
-      const ny = y + 40 + row * NOTE_LINE_H
-      ctx.fillText(truncateText(ctx, `• ${line}`, colW - 6), nx, ny)
-    })
-
-    if (extraNotesCount > 0) {
-      const rowsUsed = Math.ceil(displayedNotes.length / 2)
-      ctx.font = `600 10.5px ${FONT_STACK}`
-      ctx.fillStyle = '#B45309'
-      ctx.fillText(
-        `+${extraNotesCount} catatan lainnya`,
-        PAD + 18,
-        y + 40 + rowsUsed * NOTE_LINE_H,
-      )
-    }
-
-    y += NOTES_BLOCK_H
-  }
-
-  // 6) Footer Strip
-  ctx.fillStyle = '#FFFFFF'
-  ctx.fillRect(PAD, y, CARD_W, FOOTER_H)
-  ctx.strokeStyle = '#E2E8F0'
-  ctx.lineWidth = 1
+  // Footer top border (1.5px solid #D5CEC2)
+  ctx.strokeStyle = '#D5CEC2'
+  ctx.lineWidth = 1.5
   ctx.beginPath()
-  ctx.moveTo(PAD, y)
-  ctx.lineTo(PAD + CARD_W, y)
+  ctx.moveTo(INNER_X, tfootY)
+  ctx.lineTo(INNER_X + INNER_W, tfootY)
   ctx.stroke()
-
-  ctx.font = `600 11px ${FONT_STACK}`
-  ctx.fillStyle = '#64748B'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(
-    'Warkop99 Operations · Jadwal berlaku sesuai roster terbaru',
-    PAD + 18,
-    y + FOOTER_H / 2,
-  )
-
-  ctx.textAlign = 'right'
-  ctx.fillText(
-    `Dicetak: ${formatWibTimestamp()} WIB`,
-    PAD + CARD_W - 18,
-    y + FOOTER_H / 2,
-  )
 
   ctx.restore()
 
-  // Crisp outer card stroke
-  drawRoundedRect(ctx, PAD, PAD, CARD_W, CARD_H, 14)
-  ctx.strokeStyle = '#CBD5E1'
-  ctx.lineWidth = 1.5
+  // Crisp 1px outer border on .table-wrap (#E6E0D6)
+  drawRoundedRect(ctx, INNER_X, tableTopY, INNER_W, TABLE_H, 10)
+  ctx.strokeStyle = '#E6E0D6'
+  ctx.lineWidth = 1
   ctx.stroke()
+
+  const footerLineY = tableTopY + TABLE_H + FOOTER_GAP
+  const footerTextY = footerLineY + CARD_FOOTER_H / 2 + 2
+
+  ctx.strokeStyle = '#EFECE6'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(INNER_X, footerLineY)
+  ctx.lineTo(INNER_X + INNER_W, footerLineY)
+  ctx.stroke()
+
+  const maxLeftFooterW = INNER_W - 235
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+
+  if (noteItems.length > 0) {
+    const label = 'Catatan: '
+    ctx.font = `700 11px ${FONT_SANS}`
+    ctx.fillStyle = '#B84A27'
+    ctx.fillText(label, INNER_X, footerTextY)
+    const labelW = ctx.measureText(label).width
+
+    const summaryLine = noteItems.slice(0, 4).join(' · ')
+    const suffix =
+      noteItems.length > 4 ? ` (+${noteItems.length - 4} lainnya)` : ''
+    ctx.font = `500 11px ${FONT_SANS}`
+    ctx.fillStyle = '#6E6A63'
+    ctx.fillText(
+      truncateText(ctx, `${summaryLine}${suffix}`, maxLeftFooterW - labelW),
+      INNER_X + labelW,
+      footerTextY,
+    )
+  } else {
+    ctx.font = `500 11px ${FONT_SANS}`
+    ctx.fillStyle = '#6E6A63'
+    ctx.fillText(
+      'Harap hadir 15 menit sebelum jam shift dimulai · Konfirmasi tukar shift minimal H-1',
+      INNER_X,
+      footerTextY,
+    )
+  }
+
+  ctx.font = `600 11px ${FONT_SANS}`
+  ctx.fillStyle = '#57534E'
+  ctx.textAlign = 'right'
+  ctx.fillText(
+    `Warkop99 · Update ${formatWibTimestamp()} WIB`,
+    INNER_X + INNER_W,
+    footerTextY,
+  )
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
@@ -701,10 +783,6 @@ export async function copyWeeklySchedulePngToClipboard(
   return true
 }
 
-// ============================================================
-// WHATSAPP FORMATTED TEXT GENERATOR
-// ============================================================
-
 export function buildWeeklyWhatsAppText(
   data: WeeklyRosterData,
   mode: WeeklyWaTextMode = 'by-division',
@@ -718,7 +796,7 @@ export function buildWeeklyWhatsAppText(
 
   const weekInfo = getWeekOfMonthInfo(data.startDate)
   const lines: string[] = [
-    `*JADWAL SHIFT WARKOP99 — ${weekInfo.label.toUpperCase()}*`,
+    `*JADWAL SHIFT WARKOP99 · ${weekInfo.label.toUpperCase()}*`,
     `Periode: Senin–Minggu, ${formatWeekRangeId(data.startDate, data.endDate)}`,
     `Jam Shift: PGI (${SHIFT_META.PAGI.timeRange}) | MDL (${SHIFT_META.MIDDLE.timeRange}) | MLM (${SHIFT_META.MALAM.timeRange})`,
     '',

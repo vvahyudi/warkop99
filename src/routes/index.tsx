@@ -107,29 +107,29 @@ function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+            <Calendar className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             <Input
               type="date"
+              aria-label="Pilih tanggal operasional"
               value={selectedDate}
               onChange={(e) => {
                 if (e.target.value) setSelectedDate(e.target.value)
               }}
-              className="w-36 h-8 text-xs tabular-nums"
+              className="w-40 md:w-36 tabular-nums"
             />
           </div>
           {selectedDate !== today && (
             <Button
               variant="outline"
-              size="sm"
               onClick={() => setSelectedDate(today)}
             >
               Hari Ini
             </Button>
           )}
-          <Button asChild size="sm" variant="outline">
+          <Button asChild variant="outline">
             <Link to="/roster">
               Kelola Roster
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -208,7 +208,7 @@ function DashboardPage() {
                       variant="outline"
                       className={cn('tabular-nums font-semibold', meta.badgeClass)}
                     >
-                      {query.isLoading ? '—' : members.length}
+                      {query.isLoading ? '-' : members.length}
                     </Badge>
                   </div>
                   <CardDescription className="text-[11px] tabular-nums">
@@ -217,13 +217,20 @@ function DashboardPage() {
                 </CardHeader>
                 <CardContent className="p-3 flex-1">
                   {query.isLoading ? (
-                    <div className="space-y-1.5">
+                    <div role="status" className="space-y-1.5">
+                      <span className="sr-only">Memuat jadwal shift...</span>
                       <div className="h-6 rounded bg-muted animate-pulse" />
                       <div className="h-6 rounded bg-muted animate-pulse w-3/4" />
                     </div>
                   ) : members.length === 0 ? (
-                    <div className="py-5 text-center text-[11px] text-muted-foreground">
-                      Belum ada kru
+                    <div className="py-5 text-center text-[11px] text-muted-foreground space-y-1">
+                      <div>Belum ada kru terjadwal</div>
+                      <Link
+                        to="/roster"
+                        className="inline-block font-medium text-foreground underline underline-offset-2 hover:text-slate-700"
+                      >
+                        Atur di Shift Roster
+                      </Link>
                     </div>
                   ) : (
                     <ul className="space-y-1.5">
@@ -276,7 +283,7 @@ function DashboardPage() {
             <CardHeader className="p-3.5 pb-2">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-xs font-semibold text-foreground">
-                  Kru Tidak Masuk — Sakit & Izin ({absentMembers.length})
+                  Kru Tidak Masuk: Sakit &amp; Izin ({absentMembers.length})
                 </CardTitle>
                 <span className="text-[11px] text-muted-foreground">
                   Tidak memotong jatah OFF 2 mingguan
@@ -339,7 +346,10 @@ function DashboardPage() {
                 value={data.selectedItem?.id ?? ''}
                 onValueChange={(val) => setSelectedItemId(val)}
               >
-                <SelectTrigger className="w-44 h-8 text-xs">
+                <SelectTrigger
+                  aria-label="Pilih item inventori"
+                  className="w-44"
+                >
                   <SelectValue placeholder="Pilih item..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -351,17 +361,17 @@ function DashboardPage() {
                 </SelectContent>
               </Select>
             )}
-            <Button asChild size="sm" variant="outline">
+            <Button asChild variant="outline">
               <Link to="/stock">
                 Buka Buku Stok
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </Button>
           </div>
         </div>
 
         {data && !data.todayStockLog && data.latestRecordedDate && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-foreground">
             <span>
               Belum ada catatan stok{' '}
               <strong>{data.selectedItem?.name ?? 'item'}</strong> pada{' '}
@@ -375,7 +385,7 @@ function DashboardPage() {
             <Button
               size="sm"
               variant="outline"
-              className="h-7 bg-white border-blue-200 text-blue-900 hover:bg-blue-100"
+              className="md:h-7 bg-card"
               onClick={() => setSelectedDate(data.latestRecordedDate!)}
             >
               Lihat {data.latestRecordedDate}
@@ -414,7 +424,7 @@ function DashboardPage() {
               sub={
                 data?.todayStockLog
                   ? `Waste: ${data.todayStockLog.wasteQty} ${unit}`
-                  : '—'
+                  : '-'
               }
               icon={ShoppingBag}
               accent="emerald"
@@ -474,7 +484,7 @@ function DashboardPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-xs font-semibold">
-                    7 Hari Terakhir — Masak vs Terjual
+                    7 Hari Terakhir: Masak vs Terjual
                   </CardTitle>
                   <CardDescription className="text-[11px]">
                     {data?.selectedItem?.name ?? 'Ayam'} ({unit}) hingga{' '}
@@ -495,7 +505,9 @@ function DashboardPage() {
             </CardHeader>
             <CardContent className="p-4 pt-2 flex-1 flex flex-col justify-end">
               {query.isLoading ? (
-                <div className="h-36 rounded bg-muted animate-pulse" />
+                <div role="status" className="h-36 rounded bg-muted animate-pulse">
+                  <span className="sr-only">Memuat grafik stok 7 hari...</span>
+                </div>
               ) : (
                 <div className="h-40 flex items-end gap-2 pt-4">
                   {(data?.chartSeries ?? []).map((point) => {
@@ -582,7 +594,7 @@ function StockMetricCard({
 }) {
   const formatted =
     value === null || value === undefined
-      ? '—'
+      ? '-'
       : signed && value > 0
         ? `+${value}`
         : String(value)
@@ -610,7 +622,9 @@ function StockMetricCard({
         </div>
         <div className="mt-1.5 flex items-baseline gap-1">
           {loading ? (
-            <div className="h-6 w-14 rounded bg-muted animate-pulse" />
+            <div role="status" className="h-6 w-14 rounded bg-muted animate-pulse">
+              <span className="sr-only">Memuat metrik...</span>
+            </div>
           ) : (
             <>
               <span

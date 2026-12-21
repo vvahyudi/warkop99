@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from '@/components/ui/popover'
 import {
   Select,
@@ -91,19 +91,15 @@ export function ScheduleCellPopover({
   }, [open, schedule, nightOnlyReason])
 
   const isOffLocked = Boolean(offLockedReason) && schedule?.shiftCode !== 'OFF'
-  const isNightOnly = Boolean(nightOnlyReason)
   const nonWorkShift = isNonWorkShiftCode(shiftCode)
   const availableSecondShifts = WORK_SHIFT_CODES.filter(
-    (code) =>
-      code !== shiftCode &&
-      !(isNightOnly && (code === 'PAGI' || code === 'MIDDLE')),
+    (code) => code !== shiftCode,
   )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (readOnly) return
     if (shiftCode === 'OFF' && isOffLocked) return
-    if (isNightOnly && (shiftCode === 'PAGI' || shiftCode === 'MIDDLE')) return
     const resolvedSecond: WorkShiftCode | null =
       nonWorkShift ||
       secondShiftCode === 'NONE' ||
@@ -127,7 +123,7 @@ export function ScheduleCellPopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverAnchor asChild>{trigger}</PopoverAnchor>
       <PopoverContent
         align="center"
         side="bottom"
@@ -146,17 +142,17 @@ export function ScheduleCellPopover({
               </div>
             </div>
             {readOnly ? (
-              <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
+              <Lock className="h-3.5 w-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
-              <StickyNote className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+              <StickyNote className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" aria-hidden="true" />
             )}
           </div>
 
           {readOnly ? (
             <div className="space-y-2.5">
               <div className="flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
-                <Lock className="h-3 w-3 shrink-0 text-slate-400" />
-                <span>Tanggal sudah lewat — jadwal terkunci (hanya lihat).</span>
+                <Lock className="h-3 w-3 shrink-0 text-slate-500" aria-hidden="true" />
+                <span>Tanggal sudah lewat, jadwal terkunci (hanya lihat).</span>
               </div>
 
               <div className="space-y-1">
@@ -259,14 +255,10 @@ export function ScheduleCellPopover({
                   const meta = SHIFT_META[code]
                   const selected = shiftCode === code
                   const lockedByOff = code === 'OFF' && isOffLocked
-                  const lockedByCollege =
-                    isNightOnly && (code === 'PAGI' || code === 'MIDDLE')
-                  const disabled = lockedByOff || lockedByCollege
+                  const disabled = lockedByOff
                   const lockTip = lockedByOff
                     ? (offLockedReason ?? undefined)
-                    : lockedByCollege
-                      ? (nightOnlyReason ?? undefined)
-                      : meta.label
+                    : meta.label
                   return (
                     <button
                       key={code}
@@ -276,7 +268,7 @@ export function ScheduleCellPopover({
                         if (!disabled) setShiftCode(code)
                       }}
                       className={cn(
-                        'rounded border py-2 px-1 text-[11px] font-bold transition-all flex flex-col items-center justify-center gap-0.5 leading-none',
+                        'rounded border py-2 px-1 text-[11px] font-bold transition-all flex flex-col items-center justify-center gap-0.5 leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         meta.cellClass,
                         disabled
                           ? 'opacity-45 cursor-not-allowed'
@@ -291,7 +283,7 @@ export function ScheduleCellPopover({
                   )
                 })}
               </div>
-              {isNightOnly && nightOnlyReason && (
+              {nightOnlyReason && (
                 <p className="rounded border border-indigo-200 bg-indigo-50/90 px-2 py-1.5 text-[10px] leading-snug text-indigo-900">
                   {nightOnlyReason}
                 </p>
@@ -318,7 +310,7 @@ export function ScheduleCellPopover({
                       type="button"
                       onClick={() => setShiftCode(code)}
                       className={cn(
-                        'rounded border py-1.5 text-[11px] font-bold transition-all cursor-pointer inline-flex items-center justify-center',
+                        'rounded border py-1.5 text-[11px] font-bold transition-all cursor-pointer inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         meta.cellClass,
                         selected && 'ring-2 ring-slate-900 ring-offset-1',
                       )}

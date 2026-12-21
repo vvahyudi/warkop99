@@ -7,8 +7,6 @@ import {
   CalendarCheck2,
   CalendarDays,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Download,
   FileSpreadsheet,
   FileText,
@@ -21,6 +19,7 @@ import {
 import { toast } from 'sonner'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
 import { DivisionBadge } from '@/components/DivisionBadge'
+import { MonthYearPicker } from '@/components/MonthYearPicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -173,20 +172,19 @@ function ReportsPage() {
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Rekap gaji (Bulanan Tetap &amp; Per Shift), kehadiran, double shift,
-            jatah libur P1/P2, &amp; stok harian — siap export ke{' '}
+            jatah libur P1/P2, &amp; stok harian, siap export ke{' '}
             <strong>CSV</strong> dan <strong>PDF</strong>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-          {/* Scope Toggle (for current month: Completed up to yesterday vs Full Month) */}
+        <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-start lg:self-auto">
           {data?.isCurrentMonth && (
-            <div className="inline-flex items-center rounded-md border border-border bg-card p-0.5 text-xs">
+            <div className="inline-flex h-11 md:h-8 flex-1 sm:flex-none items-center rounded-md border border-input bg-card p-1 md:p-0.5 text-xs shadow-xs">
               <button
                 type="button"
                 onClick={() => setScope('realized')}
                 className={cn(
-                  'rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                  'flex-1 sm:flex-none h-full rounded px-2.5 text-[12px] md:text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   scope === 'realized'
                     ? 'bg-slate-900 text-white'
                     : 'text-muted-foreground hover:text-foreground',
@@ -199,7 +197,7 @@ function ReportsPage() {
                 type="button"
                 onClick={() => setScope('full')}
                 className={cn(
-                  'rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                  'flex-1 sm:flex-none h-full rounded px-2.5 text-[12px] md:text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   scope === 'full'
                     ? 'bg-slate-900 text-white'
                     : 'text-muted-foreground hover:text-foreground',
@@ -210,57 +208,16 @@ function ReportsPage() {
             </div>
           )}
 
-          {/* Month / Year Selector */}
-          <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handlePrevMonth}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </Button>
-            <Select
-              value={String(month)}
-              onValueChange={(val) => setMonth(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-32 border-0 shadow-none text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MONTH_NAMES_ID.map((name, i) => (
-                  <SelectItem key={name} value={String(i + 1)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(year)}
-              onValueChange={(val) => setYear(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-20 border-0 shadow-none text-xs font-medium tabular-nums">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {yearOptions.map((y) => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handleNextMonth}
-              aria-label="Bulan berikutnya"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+          <MonthYearPicker
+            month={month}
+            year={year}
+            yearOptions={yearOptions}
+            onMonthChange={setMonth}
+            onYearChange={setYear}
+            onPrev={handlePrevMonth}
+            onNext={handleNextMonth}
+            className="w-full sm:w-auto"
+          />
         </div>
       </div>
 
@@ -270,21 +227,20 @@ function ReportsPage() {
         onValueChange={(v) => setActiveTab(v as 'shift' | 'stock')}
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList>
+          <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
             <TabsTrigger value="shift" className="gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5" />
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
               Rekap Gaji &amp; Kehadiran
             </TabsTrigger>
             <TabsTrigger value="stock" className="gap-1.5">
-              <Package className="h-3.5 w-3.5" />
+              <Package className="h-3.5 w-3.5" aria-hidden="true" />
               Laporan Stok Harian
             </TabsTrigger>
           </TabsList>
 
           {activeTab === 'shift' ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                size="sm"
                 variant="outline"
                 disabled={!data || reportQuery.isLoading}
                 onClick={() => {
@@ -293,11 +249,10 @@ function ReportsPage() {
                   toast.success(`CSV Rekap Gaji (${periodLabel}) diunduh.`)
                 }}
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                 CSV Rekap
               </Button>
               <Button
-                size="sm"
                 variant="outline"
                 disabled={
                   !data ||
@@ -310,26 +265,28 @@ function ReportsPage() {
                   toast.success(`CSV Matriks Harian (${periodLabel}) diunduh.`)
                 }}
               >
-                <Download className="h-3.5 w-3.5 text-slate-600" />
+                <Download className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                 CSV Matriks 1–{data?.effectiveDaysCount ?? 31}
               </Button>
               <Button
-                size="sm"
                 disabled={!data || reportQuery.isLoading || exportingPdf}
                 onClick={handleExportShiftPdf}
               >
-                <FileText className="h-3.5 w-3.5" />
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                 {exportingPdf ? 'Membuat PDF...' : 'Export PDF'}
               </Button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {data && data.items.length > 0 && (
                 <Select
                   value={data.selectedItem?.id ?? ''}
                   onValueChange={(val) => setSelectedItemId(val)}
                 >
-                  <SelectTrigger className="h-8 w-40 text-xs">
+                  <SelectTrigger
+                    aria-label="Pilih item inventori"
+                    className="w-full sm:w-44"
+                  >
                     <SelectValue placeholder="Pilih item..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -342,7 +299,6 @@ function ReportsPage() {
                 </Select>
               )}
               <Button
-                size="sm"
                 variant="outline"
                 disabled={!data || reportQuery.isLoading}
                 onClick={() => {
@@ -351,15 +307,14 @@ function ReportsPage() {
                   toast.success(`CSV Laporan Stok (${periodLabel}) diunduh.`)
                 }}
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                 Export CSV
               </Button>
               <Button
-                size="sm"
                 disabled={!data || reportQuery.isLoading || exportingPdf}
                 onClick={handleExportStockPdf}
               >
-                <FileText className="h-3.5 w-3.5" />
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                 {exportingPdf ? 'Membuat PDF...' : 'Export PDF'}
               </Button>
             </div>
@@ -370,9 +325,9 @@ function ReportsPage() {
         <TabsContent value="shift" className="space-y-4">
           {/* Cutoff info strip for realized mode */}
           {data?.isCurrentMonth && data.effectiveScope === 'realized' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200/80 bg-blue-50/60 px-3 py-2 text-xs text-blue-950">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-foreground">
               <div className="flex items-center gap-2">
-                <Info className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <Info className="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
                 <span>
                   {data.effectiveDaysCount > 0 ? (
                     <>
@@ -386,7 +341,7 @@ function ReportsPage() {
                     </>
                   ) : (
                     <>
-                      Hari ini tanggal 1 — belum ada hari selesai di bulan ini.
+                      Hari ini tanggal 1, belum ada hari selesai di bulan ini.
                       Beralih ke <strong>Bulan Penuh</strong> untuk melihat
                       estimasi jadwal sebulan.
                     </>
@@ -396,7 +351,7 @@ function ReportsPage() {
               {missingRateCrew > 0 && (
                 <Link
                   to="/employees"
-                  className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap"
+                  className="text-[11px] font-semibold text-foreground underline underline-offset-2 hover:text-slate-700 whitespace-nowrap"
                 >
                   Atur tarif {missingRateCrew} kru di Master Data →
                 </Link>
@@ -434,17 +389,17 @@ function ReportsPage() {
               }
               displayValue={
                 !data
-                  ? '—'
+                  ? '-'
                   : hasAnyRate
                     ? formatRupiah(data.shiftTotals.totalPayroll)
                     : data.shiftTotals.attendanceRate !== null
                       ? `${data.shiftTotals.attendanceRate}%`
-                      : '—'
+                      : '-'
               }
               sub={
                 data
                   ? `${data.shiftTotals.totalShifts} shift${data.shiftTotals.doubleShiftDays > 0 ? ` (${data.shiftTotals.doubleShiftDays} double)` : ''} · ${data.shiftTotals.workHours} jam · Hadir ${data.shiftTotals.attendanceRate ?? 0}%`
-                  : '—'
+                  : '-'
               }
               icon={Banknote}
               accent={hasAnyRate ? 'emerald' : 'default'}
@@ -454,12 +409,12 @@ function ReportsPage() {
             {/* 2. Sick & Excused Absence */}
             <ReportKpiCard
               label="Ketidakhadiran (Sakit & Izin)"
-              displayValue={data ? String(totalAbsence) : '—'}
+              displayValue={data ? String(totalAbsence) : '-'}
               unit={totalAbsence > 0 ? 'hari' : undefined}
               sub={
                 data
                   ? `${data.shiftTotals.sakit} Sakit · ${data.shiftTotals.izin} Izin · ${data.shiftTotals.affectedAbsenceCrew} kru (tidak dibayar)`
-                  : '—'
+                  : '-'
               }
               icon={HeartPulse}
               accent={totalAbsence > 0 ? 'rose' : 'default'}
@@ -471,7 +426,7 @@ function ReportsPage() {
               label="Jatah Libur Wajib (Reguler & Kuliah)"
               displayValue={
                 !data
-                  ? '—'
+                  ? '-'
                   : data.offCompliance.incompleteCrewCount > 0
                     ? `${data.offCompliance.incompleteCrewCount} kru`
                     : 'Lengkap'
@@ -479,9 +434,9 @@ function ReportsPage() {
               sub={
                 data
                   ? data.offCompliance.incompleteCrewCount > 0
-                    ? `Belum OFF — P1: ${data.offCompliance.p1MissingCount} · P2: ${data.offCompliance.p2MissingCount}`
+                    ? `Belum OFF: P1 ${data.offCompliance.p1MissingCount} · P2 ${data.offCompliance.p2MissingCount}`
                     : `${data.offCompliance.compliantCrewCount}/${data.offCompliance.eligibleCrewCount} kru sudah dapat P1 & P2`
-                  : '—'
+                  : '-'
               }
               icon={CalendarCheck2}
               accent={
@@ -499,12 +454,12 @@ function ReportsPage() {
               label="Kesiapan Outlet (Sen–Kam / Jum–Min)"
               displayValue={
                 !data
-                  ? '—'
+                  ? '-'
                   : data.coverage.emptyShiftSlots > 0
                     ? `${data.coverage.emptyShiftSlots} kosong`
                     : data.coverage.scheduledDaysCount > 0
                       ? `${data.coverage.avgWeekdayOnDuty} / ${data.coverage.avgWeekendOnDuty}`
-                      : '—'
+                      : '-'
               }
               unit={
                 data &&
@@ -518,7 +473,7 @@ function ReportsPage() {
                   ? data.coverage.emptyShiftSlots > 0
                     ? `Ada shift tanpa kru · ${minDayText}`
                     : `0 shift kosong · ${minDayText}`
-                  : '—'
+                  : '-'
               }
               icon={
                 data && data.coverage.emptyShiftSlots > 0
@@ -564,7 +519,7 @@ function ReportsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-sm font-semibold">
-                    Rekap Kehadiran, Shift &amp; Gaji Per Kru — {periodLabel}
+                    Rekap Kehadiran, Shift &amp; Gaji Per Kru · {periodLabel}
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Pagi 08–17 (9j) · Middle 14–22 (8j) · Malam 17–01 (8j).
@@ -718,7 +673,7 @@ function ReportsPage() {
                             </td>
                             <td className="px-2 py-2 text-center tabular-nums">
                               {row.attendanceRate === null ? (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">-</span>
                               ) : (
                                 <span
                                   className={cn(
@@ -765,7 +720,7 @@ function ReportsPage() {
                                 </div>
                               ) : (
                                 <span className="text-[11px]">
-                                  {PAY_TYPE_META[row.payType].shortLabel} · —
+                                  {PAY_TYPE_META[row.payType].shortLabel} · -
                                 </span>
                               )}
                             </td>
@@ -793,7 +748,7 @@ function ReportsPage() {
                                     )}
                                 </div>
                               ) : (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">-</span>
                               )}
                             </td>
                             <td className="px-2.5 py-2 text-[11px] tabular-nums whitespace-nowrap">
@@ -837,18 +792,18 @@ function ReportsPage() {
                         <td className="px-2 py-2 text-center tabular-nums">
                           {data!.shiftTotals.attendanceRate !== null
                             ? `${data!.shiftTotals.attendanceRate}%`
-                            : '—'}
+                            : '-'}
                         </td>
                         <td className="px-2 py-2 text-center tabular-nums text-rose-700">
                           {data!.shiftTotals.sakit}/{data!.shiftTotals.izin}
                         </td>
                         <td className="px-2.5 py-2 text-right text-muted-foreground">
-                          —
+                          -
                         </td>
                         <td className="px-2.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap">
                           {hasAnyRate
                             ? formatRupiah(data!.shiftTotals.totalPayroll)
-                            : '—'}
+                            : '-'}
                         </td>
                         <td className="px-2.5 py-2 text-[11px] font-normal text-muted-foreground">
                           {data!.offCompliance.compliantCrewCount}/
@@ -936,10 +891,10 @@ function ReportsPage() {
                             <td className="px-3 py-2 text-muted-foreground">
                               {log.assignedDivision
                                 ? `Cover ${DIVISION_META[log.assignedDivision].label}`
-                                : '—'}
+                                : '-'}
                             </td>
                             <td className="px-3 py-2 text-foreground">
-                              {log.notes ?? '—'}
+                              {log.notes ?? '-'}
                             </td>
                           </tr>
                         )
@@ -958,7 +913,7 @@ function ReportsPage() {
             <ReportKpiCard
               label="Total Restock"
               displayValue={
-                data ? String(data.stockTotals.totalRestock) : '—'
+                data ? String(data.stockTotals.totalRestock) : '-'
               }
               unit={unit}
               sub={`${data?.stockTotals.daysLogged ?? 0} hari tercatat`}
@@ -967,7 +922,7 @@ function ReportsPage() {
             <ReportKpiCard
               label="Total Digoreng / Masak"
               displayValue={
-                data ? String(data.stockTotals.totalCooked) : '—'
+                data ? String(data.stockTotals.totalCooked) : '-'
               }
               unit={unit}
               sub="Keluar dari freezer"
@@ -975,7 +930,7 @@ function ReportsPage() {
             />
             <ReportKpiCard
               label="Total Terjual"
-              displayValue={data ? String(data.stockTotals.totalSold) : '—'}
+              displayValue={data ? String(data.stockTotals.totalSold) : '-'}
               unit={unit}
               sub={`Waste: ${data?.stockTotals.totalWaste ?? 0} ${unit}`}
               loading={reportQuery.isLoading}
@@ -985,7 +940,7 @@ function ReportsPage() {
               displayValue={
                 data && data.stockTotals.varianceCount > 0
                   ? `${data.stockTotals.totalVariance > 0 ? '+' : ''}${data.stockTotals.totalVariance}`
-                  : '—'
+                  : '-'
               }
               unit={
                 data && data.stockTotals.varianceCount > 0 ? unit : undefined
@@ -1009,7 +964,7 @@ function ReportsPage() {
           <Card className="overflow-hidden">
             <CardHeader className="p-4 pb-2.5 border-b border-border/60">
               <CardTitle className="text-sm font-semibold">
-                Laporan Stok {data?.selectedItem?.name ?? 'Item'} ({unit}) —{' '}
+                Laporan Stok {data?.selectedItem?.name ?? 'Item'} ({unit}) ·{' '}
                 {periodLabel}
               </CardTitle>
               <CardDescription className="text-xs">
@@ -1102,7 +1057,7 @@ function ReportsPage() {
                             {row.theoreticalLeftover}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">
-                            {row.actualLeftoverQty ?? '—'}
+                            {row.actualLeftoverQty ?? '-'}
                           </td>
                           <td
                             className={cn(
@@ -1113,13 +1068,13 @@ function ReportsPage() {
                             )}
                           >
                             {row.variance === null
-                              ? '—'
+                              ? '-'
                               : row.variance > 0
                                 ? `+${row.variance}`
                                 : row.variance}
                           </td>
                           <td className="px-3 py-2 text-muted-foreground max-w-[200px] truncate">
-                            {row.notes ?? '—'}
+                            {row.notes ?? '-'}
                           </td>
                         </tr>
                       ))}
@@ -1130,7 +1085,7 @@ function ReportsPage() {
                           TOTAL ({data!.stockTotals.daysLogged} hari)
                         </td>
                         <td className="px-2 py-2 text-right text-muted-foreground">
-                          —
+                          -
                         </td>
                         <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
                           +{data!.stockTotals.totalRestock}
@@ -1139,7 +1094,7 @@ function ReportsPage() {
                           {data!.stockTotals.totalCooked}
                         </td>
                         <td className="px-2 py-2 text-right text-muted-foreground">
-                          —
+                          -
                         </td>
                         <td className="px-2 py-2 text-right tabular-nums">
                           {data!.stockTotals.totalSold}
@@ -1148,10 +1103,10 @@ function ReportsPage() {
                           {data!.stockTotals.totalWaste}
                         </td>
                         <td className="px-2 py-2 text-right text-muted-foreground">
-                          —
+                          -
                         </td>
                         <td className="px-2 py-2 text-right text-muted-foreground">
-                          —
+                          -
                         </td>
                         <td
                           className={cn(
@@ -1163,7 +1118,7 @@ function ReportsPage() {
                         >
                           {data!.stockTotals.varianceCount > 0
                             ? `${data!.stockTotals.totalVariance > 0 ? '+' : ''}${data!.stockTotals.totalVariance}`
-                            : '—'}
+                            : '-'}
                         </td>
                         <td className="px-3 py-2" />
                       </tr>
@@ -1223,7 +1178,9 @@ function ReportKpiCard({
         </div>
         <div className="mt-1 flex items-baseline gap-1">
           {loading ? (
-            <div className="h-6 w-20 rounded bg-muted animate-pulse" />
+            <div role="status" className="h-6 w-20 rounded bg-muted animate-pulse">
+              <span className="sr-only">Memuat metrik...</span>
+            </div>
           ) : (
             <>
               <span

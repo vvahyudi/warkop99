@@ -26,7 +26,19 @@ export const SHIFT_CODES = [
 ] as const
 
 export type WorkShiftCode = (typeof WORK_SHIFT_CODES)[number]
+export type CoreShiftCode = (typeof CORE_SHIFT_CODES)[number]
 export type AbsenceShiftCode = (typeof ABSENCE_SHIFT_CODES)[number]
+
+export function isCoreShiftCode(
+  code?: ShiftCode | null,
+): code is CoreShiftCode {
+  return (
+    code === 'PAGI' ||
+    code === 'MIDDLE' ||
+    code === 'MALAM' ||
+    code === 'OFF'
+  )
+}
 
 export function isWorkShiftCode(
   code?: ShiftCode | null,
@@ -69,6 +81,16 @@ export function getNextWorkShiftCode(
 ): WorkShiftCode {
   if (!current || !isWorkShiftCode(current)) return 'PAGI'
   return WORK_SHIFT_CYCLE[current]
+}
+
+export function getNextCoreShiftCode(
+  current?: ShiftCode | null,
+): CoreShiftCode {
+  if (!current || current === 'OFF' || current === 'SAKIT' || current === 'IZIN')
+    return 'PAGI'
+  if (current === 'PAGI') return 'MIDDLE'
+  if (current === 'MIDDLE') return 'MALAM'
+  return 'OFF'
 }
 
 /**
@@ -124,10 +146,10 @@ export const SHIFT_META: Record<
     short: 'MDL',
     timeRange: '14:00–22:00',
     durationHours: 8,
-    colorHex: '#0EA5E9',
-    cellClass: 'bg-sky-500 text-white border-sky-600 hover:bg-sky-600',
-    badgeClass: 'bg-sky-500 text-white border-sky-600',
-    dotClass: 'bg-sky-500',
+    colorHex: '#0369A1',
+    cellClass: 'bg-sky-700 text-white border-sky-800 hover:bg-sky-800',
+    badgeClass: 'bg-sky-700 text-white border-sky-800',
+    dotClass: 'bg-sky-700',
     isDark: true,
   },
   MALAM: {
@@ -174,11 +196,11 @@ export const SHIFT_META: Record<
     short: 'IZN',
     timeRange: 'Izin',
     durationHours: 0,
-    colorHex: '#F97316',
+    colorHex: '#C2410C',
     cellClass:
-      'bg-orange-500 text-white border-orange-600 hover:bg-orange-600',
-    badgeClass: 'bg-orange-500 text-white border-orange-600',
-    dotClass: 'bg-orange-500',
+      'bg-orange-700 text-white border-orange-800 hover:bg-orange-800',
+    badgeClass: 'bg-orange-700 text-white border-orange-800',
+    dotClass: 'bg-orange-700',
     isDark: true,
   },
 }
@@ -332,10 +354,10 @@ export const EMPLOYMENT_TYPE_META: Record<
   },
   STUDENT_EVENING: {
     code: 'STUDENT_EVENING',
-    label: 'Kuliah (Malam Sen–Kam)',
+    label: 'Kuliah (Utama Malam Sen–Kam)',
     shortLabel: 'Kuliah',
     description:
-      'Senin–Kamis shift Malam (kuliah), Jumat–Minggu bebas · Libur 1× per 2 minggu',
+      'Utama shift Malam Senin–Kamis (tetap fleksibel diubah shift lain) · Libur 1× per 2 minggu',
     badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
   },
   PART_TIME_WEEKEND: {
@@ -343,8 +365,8 @@ export const EMPLOYMENT_TYPE_META: Record<
     label: 'Part-time (Jum–Min / Sekolah)',
     shortLabel: 'Jum–Min',
     description:
-      'Masuk Jumat–Minggu + otomatis cover kru OFF/Sakit/Izin di divisi yang sama (Sen–Kam)',
-    badgeClass: 'bg-violet-100 text-violet-800 border-violet-200',
+      'Default masuk Jumat–Minggu & cover divisi saat Sen–Kam, namun tetap fleksibel dijadwalkan shift kapan saja',
+    badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
   },
 }
 
@@ -401,7 +423,7 @@ export const DIVISION_META: Record<
     code: 'MULTI',
     label: 'Multi',
     short: 'MLT',
-    badgeClass: 'bg-violet-100 text-violet-900 border-violet-300',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
   },
 }
 
@@ -664,6 +686,58 @@ export function getWeekOfMonthInfo(mondayDateStr: string): WeekOfMonthInfo {
     label: `Minggu ke-${weekNumber} ${monthName} ${year}`,
     filenameBase: `warkop99-shift-minggu-ke${weekNumber}-${monthSlug}-${year}`,
   }
+}
+
+export interface MonthWeekItem {
+  mondayDate: string
+  sundayDate: string
+  weekInfo: WeekOfMonthInfo
+  shortTitle: string
+  shortRangeLabel: string
+  rangeLabel: string
+  isCurrentWeek: boolean
+}
+
+/**
+ * Lists every Monday–Sunday week that overlaps with the given calendar month (year, month).
+ */
+export function getWeeksInMonth(year: number, month: number): MonthWeekItem[] {
+  const daysCount = getDaysInMonth(year, month)
+  const currentWeekMonday = getMondayOfWeek(getTodayDateString())
+  const seen = new Set<string>()
+  const result: MonthWeekItem[] = []
+
+  for (let day = 1; day <= daysCount; day++) {
+    const dateStr = formatDateString(year, month, day)
+    const mondayDate = getMondayOfWeek(dateStr)
+    if (seen.has(mondayDate)) continue
+    seen.add(mondayDate)
+
+    const sundayDate = addDaysToDateString(mondayDate, 6)
+    const weekInfo = getWeekOfMonthInfo(mondayDate)
+    const [, sm, sd] = mondayDate.split('-').map(Number)
+    const [, em, ed] = sundayDate.split('-').map(Number)
+    const shortRangeLabel =
+      sm === em
+        ? `${sd}–${ed} ${SHORT_MONTH_NAMES_ID[em - 1]}`
+        : `${sd} ${SHORT_MONTH_NAMES_ID[sm - 1]}–${ed} ${SHORT_MONTH_NAMES_ID[em - 1]}`
+    const shortTitle =
+      weekInfo.month === month
+        ? `Mg ${weekInfo.weekNumber}`
+        : `Mg ${weekInfo.weekNumber} ${SHORT_MONTH_NAMES_ID[weekInfo.month - 1]}`
+
+    result.push({
+      mondayDate,
+      sundayDate,
+      weekInfo,
+      shortTitle,
+      shortRangeLabel,
+      rangeLabel: formatWeekRangeId(mondayDate, sundayDate),
+      isCurrentWeek: mondayDate === currentWeekMonday,
+    })
+  }
+
+  return result
 }
 
 export function formatIndonesianDate(dateStr: string): string {

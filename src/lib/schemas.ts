@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  CORE_SHIFT_CODES,
   DIVISIONS,
   EMPLOYMENT_TYPES,
   PAY_TYPES,
@@ -11,6 +12,7 @@ export const divisionSchema = z.enum(DIVISIONS)
 export const employmentTypeSchema = z.enum(EMPLOYMENT_TYPES)
 export const payTypeSchema = z.enum(PAY_TYPES)
 export const shiftCodeSchema = z.enum(SHIFT_CODES)
+export const coreShiftCodeSchema = z.enum(CORE_SHIFT_CODES)
 export const workShiftCodeSchema = z.enum(WORK_SHIFT_CODES)
 export const dateStringSchema = z
   .string()
@@ -65,12 +67,14 @@ export const upsertShiftScheduleSchema = z.object({
 export const upsertWeeklyTemplateSchema = z.object({
   employeeId: z.string().uuid(),
   dayOfWeek: z.number().int().min(1).max(7),
-  shiftCode: workShiftCodeSchema,
+  shiftCode: coreShiftCodeSchema,
 })
 
 export const generateMonthFromTemplateSchema = z.object({
   year: z.number().int().min(2020).max(2100),
   month: z.number().int().min(1).max(12),
+  weekStartDate: dateStringSchema.optional(),
+  weekStartDates: z.array(dateStringSchema).min(1).max(12).optional(),
   overwriteExisting: z.boolean().default(false),
   allowPastEdit: z.boolean().default(false),
 })

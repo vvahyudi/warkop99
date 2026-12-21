@@ -83,10 +83,6 @@ function formatPrintTimestamp(): string {
   }).format(new Date())
 }
 
-// ============================================================
-// CSV EXPORTS
-// ============================================================
-
 export function exportShiftSummaryCsv(report: MonthlyReportData) {
   const headers = [
     'No',
@@ -277,10 +273,7 @@ export function exportStockCsv(report: MonthlyReportData) {
   )
 }
 
-// ============================================================
-// PDF EXPORTS (Dynamic import to stay SSR-safe)
-// ============================================================
-
+// Dynamic import keeps jsPDF out of the SSR worker bundle
 export async function exportShiftPdf(report: MonthlyReportData) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
@@ -296,11 +289,10 @@ export async function exportShiftPdf(report: MonthlyReportData) {
   const periodTitle = scopeDescription(report)
   const printedAt = formatPrintTimestamp()
 
-  // Header
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(15, 23, 42)
-  doc.text('WARKOP99 — LAPORAN KEHADIRAN, SHIFT & ESTIMASI GAJI', 14, 15)
+  doc.text('WARKOP99 · LAPORAN KEHADIRAN, SHIFT & ESTIMASI GAJI', 14, 15)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9.5)
@@ -311,7 +303,6 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     21,
   )
 
-  // Actionable KPI Summary Strip
   const attText =
     report.shiftTotals.attendanceRate !== null
       ? `${report.shiftTotals.attendanceRate}%`
@@ -345,7 +336,6 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     35.5,
   )
 
-  // Table 1: Employee Payroll & Attendance Summary
   autoTable(doc, {
     startY: 42,
     head: [
@@ -446,7 +436,6 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     },
   })
 
-  // Table 2: Exceptions (Sakit, Izin, Double Shift, Cover, Notes)
   if (report.exceptionLogs.length > 0) {
     const lastY =
       (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
@@ -503,13 +492,12 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     })
   }
 
-  // Page for Daily Matrix (1..effectiveDaysCount)
   if (report.effectiveDaysCount > 0) {
     doc.addPage('a4', 'landscape')
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11.5)
     doc.setTextColor(15, 23, 42)
-    doc.text(`Matriks Jadwal Harian — ${periodTitle}`, 14, 14)
+    doc.text(`Matriks Jadwal Harian · ${periodTitle}`, 14, 14)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(71, 85, 105)
@@ -553,7 +541,6 @@ export async function exportShiftPdf(report: MonthlyReportData) {
     })
   }
 
-  // Page numbers
   const totalPages = doc.getNumberOfPages()
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i)
@@ -592,7 +579,7 @@ export async function exportStockPdf(report: MonthlyReportData) {
   doc.setFontSize(14)
   doc.setTextColor(15, 23, 42)
   doc.text(
-    `WARKOP99 — LAPORAN STOK HARIAN (${itemName.toUpperCase()})`,
+    `WARKOP99 · LAPORAN STOK HARIAN (${itemName.toUpperCase()})`,
     14,
     15,
   )

@@ -169,12 +169,12 @@ function PinLoginPage() {
   const pinConfigured = auth?.pinConfigured ?? true
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+    <main className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center space-y-2">
           <div className="h-12 w-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center shadow-sm">
-            <ChefHat className="h-6 w-6" />
+            <ChefHat className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-lg font-bold tracking-tight text-foreground">
@@ -189,7 +189,7 @@ function PinLoginPage() {
         <Card className="shadow-sm">
           <CardHeader className="p-5 pb-3 text-center">
             <div className="mx-auto mb-1 inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-700">
-              <Lock className="h-4 w-4" />
+              <Lock className="h-4 w-4" aria-hidden="true" />
             </div>
             <CardTitle className="text-sm font-semibold">
               Masukkan PIN 6 Digit
@@ -202,7 +202,7 @@ function PinLoginPage() {
           <CardContent className="p-5 pt-2">
             {!pinConfigured && (
               <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   <code>APP_PIN</code> 6 digit belum dikonfigurasi di server.
                   Set via <code>wrangler secret put APP_PIN</code>.
@@ -238,7 +238,7 @@ function PinLoginPage() {
                     onPaste={handlePaste}
                     className={cn(
                       'h-12 w-11 rounded-lg border bg-card text-center text-lg font-bold tabular-nums shadow-xs transition-all outline-none',
-                      'focus:border-slate-900 focus:ring-2 focus:ring-slate-900/15',
+                      'focus-visible:border-slate-900 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1',
                       errorMsg
                         ? 'border-rose-400 bg-rose-50/40'
                         : digit
@@ -254,16 +254,16 @@ function PinLoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPin((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  className="inline-flex min-h-[44px] md:min-h-0 items-center gap-1.5 rounded-md px-3 py-2 md:py-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
                   {showPin ? (
                     <>
-                      <EyeOff className="h-3.5 w-3.5" />
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                       Sembunyikan PIN
                     </>
                   ) : (
                     <>
-                      <Eye className="h-3.5 w-3.5" />
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       Tampilkan PIN
                     </>
                   )}
@@ -275,7 +275,7 @@ function PinLoginPage() {
                   role="alert"
                   className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
                 >
-                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{errorMsg}</span>
                 </div>
               )}
@@ -289,7 +289,7 @@ function PinLoginPage() {
                   !pinConfigured
                 }
               >
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 {loginMutation.isPending ? 'Memverifikasi...' : 'Masuk'}
               </Button>
             </form>
@@ -300,6 +300,6 @@ function PinLoginPage() {
           Sesi aktif selama 7 hari · Maks. 5 kali percobaan salah
         </p>
       </div>
-    </div>
+    </main>
   )
 }

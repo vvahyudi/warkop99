@@ -5,27 +5,30 @@ import {
   AlertTriangle,
   CalendarCheck2,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
+  Download,
   FileBarChart2,
   GraduationCap,
   Info,
+  Loader2,
   Lock,
   LockOpen,
   MoreHorizontal,
   Repeat,
   Share2,
-  Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DbErrorBanner } from '@/components/DbErrorBanner'
 import { DivisionBadge } from '@/components/DivisionBadge'
+import { MonthYearPicker } from '@/components/MonthYearPicker'
+import {
+  ApplyTemplateDialog,
+  type ApplyTemplatePayload,
+} from '@/components/roster/ApplyTemplateDialog'
 import { ScheduleCellPopover } from '@/components/roster/ScheduleCellPopover'
 import { WeeklyWaExportDialog } from '@/components/roster/WeeklyWaExportDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -34,14 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Tooltip,
@@ -63,23 +58,29 @@ import {
   SHIFT_META,
   evaluateEmployeeBiweeklyOff,
   formatIndonesianDate,
+  getMondayOfWeek,
   getMonthDates,
+  getNextCoreShiftCode,
   getNextMonthlyShiftCode,
   getNextWorkShiftCode,
   getTodayDateString,
+  getWeeksInMonth,
   isAbsenceShiftCode,
   isNonWorkShiftCode,
   isStudentEveningNightOnlyDay,
   isWeekendPartTimeOffDay,
   isWorkShiftCode,
   sortEmployeesByDivision,
+  type CoreShiftCode,
   type EmployeeMonthlyOffSummary,
   type WorkShiftCode,
 } from '@/lib/domain'
+import { downloadWeeklySchedulePng } from '@/lib/export-weekly-wa'
 import { cn } from '@/lib/utils'
 import {
   generateMonthFromTemplate,
   getRosterMonth,
+  getRosterWeek,
   upsertShiftSchedule,
   upsertWeeklyTemplate,
 } from '@/server/roster'
@@ -93,12 +94,20 @@ type RosterMonthData = Awaited<ReturnType<typeof getRosterMonth>>
 function RosterPage() {
   const todayStr = getTodayDateString()
   const [todayYear, todayMonth] = todayStr.split('-').map(Number)
+  const thisWeekMonday = useMemo(() => getMondayOfWeek(todayStr), [todayStr])
+
   const [year, setYear] = useState(todayYear)
   const [month, setMonth] = useState(todayMonth)
   const [activeTab, setActiveTab] = useState<'monthly' | 'template'>('monthly')
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false)
+  const [defaultOverwrite, setDefaultOverwrite] = useState(false)
   const [weeklyExportOpen, setWeeklyExportOpen] = useState(false)
-  const [overwriteExisting, setOverwriteExisting] = useState(false)
+  const [weeklyExportMonday, setWeeklyExportMonday] = useState<string | null>(
+    null,
+  )
+  const [downloadingWeekMonday, setDownloadingWeekMonday] = useState<
+    string | null
+  >(null)
   const [allowPastEdit, setAllowPastEdit] = useState(false)
   const [unlockPastDialogOpen, setUnlockPastDialogOpen] = useState(false)
   const [openPopoverKey, setOpenPopoverKey] = useState<string | null>(null)
@@ -117,15 +126,49 @@ function RosterPage() {
   })
 
   const dates = useMemo(() => getMonthDates(year, month), [year, month])
+  const monthWeeks = useMemo(() => getWeeksInMonth(year, month), [year, month])
   const hasTodayInMonth = useMemo(() => dates.some((d) => d.isToday), [dates])
-  const isEntireMonthPast = useMemo(
-    () => dates.length > 0 && dates.every((d) => d.isPast),
-    [dates],
-  )
   const hasPastDaysInMonth = useMemo(
     () => dates.some((d) => d.isPast),
     [dates],
   )
+
+  const openApplyTemplateDialog = (overwriteByDefault: boolean) => {
+    setDefaultOverwrite(overwriteByDefault)
+    setGenerateDialogOpen(true)
+  }
+
+  const openWeeklyExportFor = (mondayDate?: string) => {
+    const fallbackMonday =
+      monthWeeks.find((w) => w.isCurrentWeek)?.mondayDate ??
+      monthWeeks[0]?.mondayDate ??
+      thisWeekMonday
+    setWeeklyExportMonday(mondayDate ?? fallbackMonday)
+    setWeeklyExportOpen(true)
+  }
+
+  const handleQuickDownloadWeekPng = async (
+    mondayDate: string,
+    filenameBase: string,
+  ) => {
+    try {
+      setDownloadingWeekMonday(mondayDate)
+      const data = await queryClient.fetchQuery({
+        queryKey: ['roster-week', mondayDate],
+        queryFn: () => getRosterWeek({ data: { startDate: mondayDate } }),
+      })
+      await downloadWeeklySchedulePng(data)
+      toast.success(`Berhasil mengunduh ${filenameBase}.png`)
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengunduh gambar jadwal mingguan.',
+      )
+    } finally {
+      setDownloadingWeekMonday(null)
+    }
+  }
 
   const scrollToTodayColumn = useCallback((smooth = false) => {
     const container = scrollContainerRef.current
@@ -276,12 +319,12 @@ function RosterPage() {
     },
   })
 
-  // Optimistic mutation for weekly template cell (work shifts only: PAGI/MIDDLE/MALAM)
+  // Optimistic mutation for weekly template cell (flexible: PGI/MDL/MLM, plus OFF for school crew)
   const templateMutation = useMutation({
     mutationFn: (payload: {
       employeeId: string
       dayOfWeek: number
-      shiftCode: WorkShiftCode
+      shiftCode: CoreShiftCode
     }) => upsertWeeklyTemplate({ data: payload }),
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey })
@@ -329,13 +372,19 @@ function RosterPage() {
     },
   })
 
-  // Generate month from weekly template
   const generateMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (payload: ApplyTemplatePayload) =>
       generateMonthFromTemplate({
-        data: { year, month, overwriteExisting, allowPastEdit },
+        data: {
+          year: payload.year,
+          month: payload.month,
+          weekStartDates:
+            payload.scope === 'weeks' ? payload.weekStartDates : undefined,
+          overwriteExisting: payload.overwriteExisting,
+          allowPastEdit,
+        },
       }),
-    onSuccess: (res) => {
+    onSuccess: (res, payload) => {
       const notes: string[] = []
       if (res.preservedProtected > 0) {
         notes.push(`${res.preservedProtected} jadwal OFF/Sakit/Izin dipertahankan`)
@@ -345,10 +394,16 @@ function RosterPage() {
       }
       const suffix = notes.length > 0 ? ` (${notes.join('; ')})` : ''
       toast.success(
-        `Berhasil mengisi ${res.affected} sel shift kerja untuk ${MONTH_NAMES_ID[month - 1]} ${year}${suffix}.`,
+        `Berhasil menerapkan ${res.affected} sel shift untuk ${res.scopeLabel}${suffix}.`,
       )
       setGenerateDialogOpen(false)
-      queryClient.invalidateQueries({ queryKey })
+      if (payload.year !== year || payload.month !== month) {
+        lastAutoScrolledKeyRef.current = null
+        setYear(payload.year)
+        setMonth(payload.month)
+      }
+      setActiveTab('monthly')
+      queryClient.invalidateQueries({ queryKey: ['roster'] })
       queryClient.invalidateQueries({ queryKey: ['roster-week'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['reports'] })
@@ -357,12 +412,11 @@ function RosterPage() {
       toast.error(
         err instanceof Error
           ? err.message
-          : 'Gagal generate jadwal dari template.',
+          : 'Gagal menerapkan template ke jadwal bulanan.',
       )
     },
   })
 
-  // Lookup maps
   const scheduleMap = useMemo(() => {
     const map = new Map<string, ShiftSchedule>()
     for (const s of rosterQuery.data?.schedules ?? []) {
@@ -405,7 +459,6 @@ function RosterPage() {
     return count
   }, [rowOffSummaries])
 
-  // Daily headcount footer counts
   const dailyCounts = useMemo(() => {
     const employeesList = rosterQuery.data?.employees ?? []
     return dates.map((d) => {
@@ -486,175 +539,112 @@ function RosterPage() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-bold tracking-tight text-foreground">
-            Shift Roster Scheduling
+            Shift Roster
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Klik sel untuk rotasi cepat (Pagi → Middle → Malam → Off). Tanggal
-            yang sudah lewat terkunci (hanya lihat). Klik kanan atau ikon titik
-            tiga untuk set <strong>Sakit / Izin</strong>, divisi cover &amp;
-            catatan.
+            Kelola jadwal shift bulanan dan pola mingguan kru Warkop99.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Month / Year Selector */}
-          <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handlePrevMonth}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </Button>
-            <Select
-              value={String(month)}
-              onValueChange={(val) => setMonth(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-32 border-0 shadow-none text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MONTH_NAMES_ID.map((name, i) => (
-                  <SelectItem key={name} value={String(i + 1)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(year)}
-              onValueChange={(val) => setYear(Number(val))}
-            >
-              <SelectTrigger className="h-7 w-20 border-0 shadow-none text-xs font-medium tabular-nums">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {yearOptions.map((y) => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={handleNextMonth}
-              aria-label="Bulan berikutnya"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleJumpToToday}
-            title="Fokus & sorot kolom hari ini"
-          >
-            <CalendarCheck2 className="h-3.5 w-3.5" />
-            Hari Ini
-          </Button>
-
-          {(hasPastDaysInMonth || allowPastEdit) && (
-            allowPastEdit ? (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setAllowPastEdit(false)
-                  toast.success('Edit tanggal lampau dikunci kembali.')
-                }}
-                className="bg-amber-600 text-white hover:bg-amber-700"
-              >
-                <LockOpen className="h-3.5 w-3.5" />
-                Kunci Tgl Lampau
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setUnlockPastDialogOpen(true)}
-                title="Buka kunci sementara untuk mengoreksi kesalahan input di tanggal lampau"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                Buka Kunci Tgl Lampau
-              </Button>
-            )
-          )}
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setWeeklyExportOpen(true)}
-            className="border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 hover:text-emerald-950"
-            title="Export jadwal mingguan (Gambar PNG & Teks) siap kirim ke grup WhatsApp"
-          >
-            <Share2 className="h-3.5 w-3.5 text-emerald-700" />
-            Export Mingguan (WA)
-          </Button>
-
-          <Button asChild size="sm" variant="outline">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+          <Button asChild variant="outline">
             <Link to="/reports">
-              <FileBarChart2 className="h-3.5 w-3.5" />
-              Laporan / Export
+              <FileBarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Laporan
             </Link>
           </Button>
 
           <Button
-            size="sm"
-            onClick={() => setGenerateDialogOpen(true)}
-            disabled={
-              rosterQuery.isLoading || (isEntireMonthPast && !allowPastEdit)
-            }
-            title={
-              isEntireMonthPast && !allowPastEdit
-                ? 'Bulan yang sudah lewat terkunci. Klik "Buka Kunci Tgl Lampau" untuk koreksi.'
-                : undefined
-            }
+            onClick={() => openApplyTemplateDialog(activeTab === 'template')}
+            disabled={rosterQuery.isLoading}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Generate dari Template Mingguan
+            <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+            Terapkan Template
           </Button>
         </div>
       </div>
 
-      {/* Tabs */}
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as 'monthly' | 'template')}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList>
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
             <TabsTrigger value="monthly" className="gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5" />
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
               Kalender Bulanan
             </TabsTrigger>
             <TabsTrigger value="template" className="gap-1.5">
-              <Repeat className="h-3.5 w-3.5" />
+              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
               Template Mingguan
             </TabsTrigger>
           </TabsList>
 
-          {/* Shift Legend + Warning Summary */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            {activeTab === 'monthly' && warningCount > 0 && (
-              <Badge
-                variant="destructive"
-                className="gap-1 bg-red-100 text-red-800 border-red-200 font-medium"
+          {activeTab === 'monthly' ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <MonthYearPicker
+                month={month}
+                year={year}
+                yearOptions={yearOptions}
+                onMonthChange={setMonth}
+                onYearChange={setYear}
+                onPrev={handlePrevMonth}
+                onNext={handleNextMonth}
+                className="w-full sm:w-auto"
+              />
+
+              <div
+                className={cn(
+                  'grid gap-2 sm:flex sm:items-center',
+                  hasPastDaysInMonth || allowPastEdit
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1',
+                )}
               >
-                <AlertTriangle className="h-3 w-3" />
-                {warningCount} kru belum/melebihi jatah OFF (1× per 2 minggu)
-              </Badge>
-            )}
+                <Button
+                  variant="outline"
+                  onClick={handleJumpToToday}
+                  className="shrink-0"
+                  title="Fokus & sorot kolom hari ini"
+                >
+                  <CalendarCheck2
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                  />
+                  <span>Hari Ini</span>
+                </Button>
+
+                {(hasPastDaysInMonth || allowPastEdit) &&
+                  (allowPastEdit ? (
+                    <Button
+                      onClick={() => {
+                        setAllowPastEdit(false)
+                        toast.success('Edit tanggal lampau dikunci kembali.')
+                      }}
+                      className="shrink-0 bg-amber-700 text-white hover:bg-amber-800"
+                    >
+                      <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Kunci Lampau</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      onClick={() => setUnlockPastDialogOpen(true)}
+                      className="shrink-0"
+                      title="Buka kunci sementara untuk mengoreksi kesalahan input di tanggal lampau"
+                    >
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tgl Lampau</span>
+                    </Button>
+                  ))}
+              </div>
+            </div>
+          ) : (
             <div className="hidden sm:flex items-center gap-1.5">
-              {SHIFT_CODES.map((code) => (
+              {CORE_SHIFT_CODES.map((code) => (
                 <span
                   key={code}
                   className={cn(
@@ -667,17 +657,114 @@ function RosterPage() {
                 </span>
               ))}
             </div>
-          </div>
+          )}
         </div>
 
         {/* TAB 1: Monthly Calendar Matrix */}
         <TabsContent value="monthly" className="space-y-3">
+          <div className="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
+            <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/35 px-3 py-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Share2
+                  className="h-3.5 w-3.5 text-emerald-700 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-semibold text-foreground truncate">
+                  Export Mingguan (WA)
+                </span>
+                <span className="hidden md:inline text-[11px] text-muted-foreground">
+                  · Sen–Min, klik minggu untuk pratinjau atau ikon unduh untuk PNG
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => openWeeklyExportFor()}
+                className="h-8 md:h-7 shrink-0 border-emerald-300 bg-card text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900"
+              >
+                Pratinjau &amp; Teks WA
+              </Button>
+            </div>
+
+            <div className="p-2.5">
+              <div className="grid grid-cols-2 md:grid-flow-col md:auto-cols-fr gap-2">
+                {monthWeeks.map((w) => {
+                  const isDownloadingThis =
+                    downloadingWeekMonday === w.mondayDate
+                  return (
+                    <div
+                      key={w.mondayDate}
+                      className={cn(
+                        'last:odd:col-span-2 md:last:odd:col-span-1 flex items-stretch rounded-md border overflow-hidden transition-colors',
+                        w.isCurrentWeek
+                          ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600/20'
+                          : 'border-border bg-card hover:border-slate-300',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openWeeklyExportFor(w.mondayDate)}
+                        className="flex-1 min-w-0 px-2.5 py-2 text-left hover:bg-muted/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        title={`Pratinjau & export WA: ${w.weekInfo.label} (Sen–Min, ${w.rangeLabel})`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-foreground truncate">
+                            {w.shortTitle}
+                          </span>
+                          {w.isCurrentWeek && (
+                            <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white shrink-0">
+                              Ini
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5 truncate">
+                          {w.shortRangeLabel}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDownloadingThis}
+                        onClick={() =>
+                          handleQuickDownloadWeekPng(
+                            w.mondayDate,
+                            w.weekInfo.filenameBase,
+                          )
+                        }
+                        className={cn(
+                          'w-10 md:w-9 shrink-0 inline-flex items-center justify-center border-l transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                          w.isCurrentWeek
+                            ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-700 hover:text-white'
+                            : 'border-border/80 bg-muted/35 text-slate-600 hover:bg-slate-900 hover:text-white',
+                        )}
+                        title={`Download langsung ${w.weekInfo.filenameBase}.png`}
+                        aria-label={`Download PNG ${w.weekInfo.label}`}
+                      >
+                        {isDownloadingThis ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Download
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
           {allowPastEdit && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs text-amber-950">
               <div className="flex items-center gap-2">
-                <LockOpen className="h-4 w-4 text-amber-600 shrink-0" />
+                <LockOpen className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
                 <span>
-                  <strong>Mode Koreksi Tanggal Lampau Aktif</strong> — tanggal
+                  <strong>Mode Koreksi Tanggal Lampau Aktif:</strong> tanggal
                   sebelum hari ini dapat diedit sementara untuk memperbaiki
                   kesalahan input. Jangan lupa kunci kembali setelah selesai.
                 </span>
@@ -685,17 +772,50 @@ function RosterPage() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 bg-white border-amber-300 text-amber-900 hover:bg-amber-100"
+                className="md:h-7 bg-white border-amber-300 text-amber-900 hover:bg-amber-100"
                 onClick={() => {
                   setAllowPastEdit(false)
                   toast.success('Edit tanggal lampau dikunci kembali.')
                 }}
               >
-                <Lock className="h-3 w-3" />
+                <Lock className="h-3 w-3" aria-hidden="true" />
                 Kunci Kembali
               </Button>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px]">
+            <p className="text-muted-foreground">
+              Klik sel untuk rotasi cepat (PGI → MDL → MLM → OFF). Klik kanan
+              atau ikon <strong>⋯</strong> untuk <strong>Sakit / Izin</strong>,
+              divisi cover &amp; catatan.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {warningCount > 0 && (
+                <Badge
+                  variant="destructive"
+                  className="gap-1 bg-red-100 text-red-800 border-red-200 font-medium"
+                >
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  {warningCount} kru jatah OFF belum sesuai
+                </Badge>
+              )}
+              <div className="hidden lg:flex items-center gap-1">
+                {SHIFT_CODES.map((code) => (
+                  <span
+                    key={code}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium',
+                      SHIFT_META[code].badgeClass,
+                    )}
+                  >
+                    <span className="font-bold">{SHIFT_META[code].short}</span>
+                    <span className="opacity-90">{SHIFT_META[code].label}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
 
           <Card className="overflow-hidden">
             <CardContent className="p-0">
@@ -758,11 +878,11 @@ function RosterPage() {
                               )}
                               title={
                                 d.isToday
-                                  ? `${d.dateStr} — Hari Ini`
+                                  ? `${d.dateStr} - Hari Ini`
                                   : isDateLocked
-                                    ? `${d.dateStr} — Tanggal sudah lewat (terkunci)`
+                                    ? `${d.dateStr} - Tanggal sudah lewat (terkunci)`
                                     : d.isPast && allowPastEdit
-                                      ? `${d.dateStr} — Tanggal lampau (terbuka untuk koreksi)`
+                                      ? `${d.dateStr} - Tanggal lampau (terbuka untuk koreksi)`
                                       : d.dateStr
                               }
                             >
@@ -797,7 +917,7 @@ function RosterPage() {
                       {divisionGroups.map((group) => (
                         <Fragment key={group.division}>
                           <tr className="border-y border-border bg-muted/60">
-                            <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <td className="sticky left-0 z-10 bg-muted border-r border-border px-3 py-1 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                               <div className="flex items-center justify-between gap-2">
                                 <DivisionBadge division={group.division} />
                                 <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
@@ -835,7 +955,7 @@ function RosterPage() {
                         ) => {
                           if (!status) {
                             return {
-                              text: `${label}: —`,
+                              text: `${label}: -`,
                               cls: 'bg-muted text-muted-foreground border-border/70',
                             }
                           }
@@ -916,8 +1036,9 @@ function RosterPage() {
                                         </span>
                                       </TooltipTrigger>
                                       <TooltipContent side="right">
-                                        Kru kuliah: Senin–Kamis khusus shift
-                                        Malam, Jumat–Minggu bebas shift.
+                                        Kru kuliah: utama shift Malam
+                                        Senin–Kamis, namun tetap fleksibel
+                                        diubah shift lain sesuai kebutuhan.
                                       </TooltipContent>
                                     </Tooltip>
                                   )}
@@ -931,16 +1052,16 @@ function RosterPage() {
                                 {isPartTimeWeekend ? (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
-                                      <span className="inline-flex items-center gap-1 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 leading-none font-medium text-violet-800 cursor-help">
-                                        <GraduationCap className="h-2.5 w-2.5 shrink-0" />
+                                      <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 leading-none font-medium text-amber-900 cursor-help">
+                                        <GraduationCap className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                                         Jum–Min · Cover Divisi
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent side="right">
-                                      Kru sekolah / part-time: masuk rutin
-                                      Jumat–Minggu, dan otomatis masuk
-                                      Senin–Kamis saat ada kru satu divisi yang
-                                      OFF / Sakit / Izin.
+                                      Kru sekolah / part-time: default masuk
+                                      Jumat–Minggu &amp; otomatis cover divisi
+                                      saat Sen–Kam, namun tetap bisa dijadwalkan
+                                      shift secara fleksibel di hari apa saja.
                                     </TooltipContent>
                                   </Tooltip>
                                 ) : (
@@ -1002,11 +1123,11 @@ function RosterPage() {
                                   ? `Jatah libur ${periodStatus.label} sudah dipakai pada ${formatIndonesianDate(otherOffDate)}.`
                                   : null
 
-                              const isNightOnlyCell =
+                              const isCollegeNightHint =
                                 isStudentEvening &&
                                 isStudentEveningNightOnlyDay(d.dayOfWeek)
-                              const nightOnlyReason = isNightOnlyCell
-                                ? 'Senin–Kamis khusus shift Malam (kuliah). Jumat–Minggu bebas shift.'
+                              const nightOnlyReason = isCollegeNightHint
+                                ? 'Catatan: kru kuliah umumnya shift Malam Senin–Kamis, namun tetap bisa diatur fleksibel.'
                                 : null
 
                               const isCellLocked = d.isPast && !allowPastEdit
@@ -1028,25 +1149,9 @@ function RosterPage() {
                                 const nextShift = getNextMonthlyShiftCode(
                                   sched?.shiftCode,
                                   canSetOff,
-                                  isNightOnlyCell,
+                                  false,
                                 )
                                 if (
-                                  isNightOnlyCell &&
-                                  sched?.shiftCode === 'MALAM' &&
-                                  !canSetOff &&
-                                  otherOffDate &&
-                                  periodStatus
-                                ) {
-                                  const otherDay = Number(
-                                    otherOffDate.slice(8, 10),
-                                  )
-                                  toast.info(
-                                    `Senin–Kamis khusus shift Malam untuk ${emp.name} (kuliah). Jatah OFF ${periodStatus.shortLabel} sudah dipakai tgl ${otherDay}.`,
-                                  )
-                                  return
-                                }
-                                if (
-                                  !isNightOnlyCell &&
                                   sched?.shiftCode === 'MALAM' &&
                                   !canSetOff &&
                                   otherOffDate &&
@@ -1102,119 +1207,121 @@ function RosterPage() {
                                       scheduleMutation.mutate(payload)
                                     }
                                     trigger={
-                                      <div
-                                        role="button"
-                                        tabIndex={0}
-                                        onClick={handleQuickCycle}
-                                        onKeyDown={(e) => {
-                                          if (
-                                            e.key === 'Enter' ||
-                                            e.key === ' '
-                                          ) {
+                                      <div className="group relative h-9 w-full">
+                                        <button
+                                          type="button"
+                                          onClick={handleQuickCycle}
+                                          onContextMenu={(e) => {
                                             e.preventDefault()
-                                            handleQuickCycle()
+                                            setOpenPopoverKey(cellKey)
+                                          }}
+                                          aria-label={
+                                            sched
+                                              ? `${emp.name} ${d.dateStr}: ${meta?.label}${hasDouble && sched.secondShiftCode ? ` + ${SHIFT_META[sched.secondShiftCode].label}` : ''}`
+                                              : `Atur shift ${emp.name} ${d.dateStr}`
                                           }
-                                        }}
-                                        onContextMenu={(e) => {
-                                          e.preventDefault()
-                                          setOpenPopoverKey(cellKey)
-                                        }}
-                                        className={cn(
-                                          'group relative h-9 w-full rounded border flex flex-col items-center justify-center transition-all',
-                                          isCellLocked
-                                            ? 'opacity-80 cursor-default'
-                                            : 'cursor-pointer',
-                                          meta
-                                            ? meta.cellClass
-                                            : 'border-dashed border-border/80 bg-transparent text-muted-foreground/50',
-                                          !isCellLocked &&
-                                            !meta &&
-                                            'hover:border-slate-400 hover:bg-muted/40',
-                                        )}
-                                        title={
-                                          isCellLocked
-                                            ? `${emp.name} (${d.dateStr}): ${meta?.label ?? 'Kosong'}${hasDouble && sched?.secondShiftCode ? ` + ${SHIFT_META[sched.secondShiftCode].label} (Double Shift)` : ''} · Tanggal sudah lewat (terkunci, klik untuk detail / buka kunci)`
-                                            : sched
-                                              ? `${emp.name} (${d.dateStr}): ${meta?.label}${hasDouble && sched.secondShiftCode ? ` + ${SHIFT_META[sched.secondShiftCode].label} (Double Shift)` : ''}${sched.assignedDivision ? ` · Cover ${sched.assignedDivision}` : ''}${sched.notes ? ` · ${sched.notes}` : ''}`
-                                              : `Klik untuk set shift ${emp.name} (${d.dateStr})`
-                                        }
-                                      >
-                                        <span
                                           className={cn(
-                                            'inline-flex items-center justify-center font-bold leading-none tracking-tight',
-                                            hasDouble
-                                              ? 'text-[9px]'
-                                              : 'text-[11px]',
+                                            'h-full w-full rounded border flex flex-col items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                                            isCellLocked
+                                              ? 'opacity-80 cursor-default'
+                                              : 'cursor-pointer',
+                                            meta
+                                              ? meta.cellClass
+                                              : 'border-dashed border-border/80 bg-transparent text-muted-foreground/50',
+                                            !isCellLocked &&
+                                              !meta &&
+                                              'hover:border-slate-400 hover:bg-muted/40',
                                           )}
+                                          title={
+                                            isCellLocked
+                                              ? `${emp.name} (${d.dateStr}): ${meta?.label ?? 'Kosong'}${hasDouble && sched?.secondShiftCode ? ` + ${SHIFT_META[sched.secondShiftCode].label} (Double Shift)` : ''} · Tanggal sudah lewat (terkunci, klik untuk detail / buka kunci)`
+                                              : sched
+                                                ? `${emp.name} (${d.dateStr}): ${meta?.label}${hasDouble && sched.secondShiftCode ? ` + ${SHIFT_META[sched.secondShiftCode].label} (Double Shift)` : ''}${sched.assignedDivision ? ` · Cover ${sched.assignedDivision}` : ''}${sched.notes ? ` · ${sched.notes}` : ''}`
+                                                : `Klik untuk set shift ${emp.name} (${d.dateStr})`
+                                          }
                                         >
-                                          {sched ? (
-                                            hasDouble &&
-                                            sched.secondShiftCode ? (
-                                              <span>
-                                                {meta?.short}+
-                                                {
-                                                  SHIFT_META[
-                                                    sched.secondShiftCode
-                                                  ].short
-                                                }
-                                              </span>
+                                          <span
+                                            className={cn(
+                                              'inline-flex items-center justify-center font-bold leading-none tracking-tight',
+                                              hasDouble
+                                                ? 'text-[9px]'
+                                                : 'text-[11px]',
+                                            )}
+                                          >
+                                            {sched ? (
+                                              hasDouble &&
+                                              sched.secondShiftCode ? (
+                                                <span>
+                                                  {meta?.short}+
+                                                  {
+                                                    SHIFT_META[
+                                                      sched.secondShiftCode
+                                                    ].short
+                                                  }
+                                                </span>
+                                              ) : (
+                                                <span>{meta?.short}</span>
+                                              )
                                             ) : (
-                                              <span>{meta?.short}</span>
-                                            )
-                                          ) : (
-                                            '·'
-                                          )}
-                                        </span>
-
-                                        {hasDouble && (
-                                          <span className="mt-0.5 rounded bg-slate-900/95 ring-1 ring-white/25 px-1 py-0 text-[7.5px] font-bold leading-tight text-amber-300">
-                                            2×
+                                              '·'
+                                            )}
                                           </span>
-                                        )}
 
-                                        {!hasDouble &&
-                                          sched?.assignedDivision && (
-                                            <span className="mt-0.5 text-[8px] font-semibold uppercase leading-none opacity-90">
-                                              {
-                                                DIVISION_META[
-                                                  sched.assignedDivision
-                                                ].short
-                                              }
+                                          {hasDouble && (
+                                            <span className="mt-0.5 rounded bg-slate-900/95 ring-1 ring-white/25 px-1 py-0 text-[7.5px] font-bold leading-tight text-amber-300">
+                                              2×
                                             </span>
                                           )}
 
-                                        {/* Note indicator dot */}
-                                        {sched?.notes && (
-                                          <span
-                                            className={cn(
-                                              'absolute top-0.5 left-0.5 h-1.5 w-1.5 rounded-full',
-                                              meta?.isDark
-                                                ? 'bg-amber-300 ring-1 ring-black/30'
-                                                : 'bg-slate-900',
+                                          {!hasDouble &&
+                                            sched?.assignedDivision && (
+                                              <span className="mt-0.5 text-[8px] font-semibold uppercase leading-none opacity-90">
+                                                {
+                                                  DIVISION_META[
+                                                    sched.assignedDivision
+                                                  ].short
+                                                }
+                                              </span>
                                             )}
-                                          />
-                                        )}
 
-                                        {/* Small icon to open popover without right-click */}
+                                          {sched?.notes && (
+                                            <span
+                                              aria-hidden="true"
+                                              className={cn(
+                                                'absolute top-0.5 left-0.5 h-1.5 w-1.5 rounded-full',
+                                                meta?.isDark
+                                                  ? 'bg-amber-300 ring-1 ring-black/30'
+                                                  : 'bg-slate-900',
+                                              )}
+                                            />
+                                          )}
+                                        </button>
+
                                         {!isCellLocked && (
                                           <button
                                             type="button"
                                             aria-label={`Detail shift ${emp.name} ${d.dateStr}`}
-                                            onClick={(e) => {
-                                              e.stopPropagation()
-                                              setOpenPopoverKey(cellKey)
-                                            }}
+                                            onClick={() =>
+                                              setOpenPopoverKey(
+                                                openPopoverKey === cellKey
+                                                  ? null
+                                                  : cellKey,
+                                              )
+                                            }
                                             className={cn(
-                                              'absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded flex items-center justify-center transition-opacity cursor-pointer',
+                                              'absolute top-0.5 right-0.5 h-4 w-4 rounded flex items-center justify-center transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                               meta?.isDark
-                                                ? 'hover:bg-white/20'
-                                                : 'hover:bg-black/15',
+                                                ? 'text-white/90 hover:bg-white/20'
+                                                : 'text-slate-700 hover:bg-black/15',
                                               hasExtra
-                                                ? 'opacity-85'
-                                                : 'opacity-0 group-hover:opacity-80 focus:opacity-100',
+                                                ? 'opacity-90'
+                                                : 'opacity-55 md:opacity-0 md:group-hover:opacity-85 focus-visible:opacity-100',
                                             )}
                                           >
-                                            <MoreHorizontal className="h-2.5 w-2.5" />
+                                            <MoreHorizontal
+                                              className="h-2.5 w-2.5"
+                                              aria-hidden="true"
+                                            />
                                           </button>
                                         )}
                                       </div>
@@ -1239,7 +1346,7 @@ function RosterPage() {
                             key={code}
                             className="border-b border-border/60"
                           >
-                            <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <td className="sticky left-0 z-10 bg-muted border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                               <span className="inline-flex items-center gap-1.5">
                                 <span
                                   className={cn(
@@ -1287,7 +1394,7 @@ function RosterPage() {
                       })}
                       {/* Combined Sakit / Izin footer row */}
                       <tr>
-                        <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                        <td className="sticky left-0 z-10 bg-muted border-r border-border px-3 py-1 font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                           <span className="inline-flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full bg-rose-600 shrink-0" />
                             <span>Total Sakit / Izin</span>
@@ -1332,19 +1439,29 @@ function RosterPage() {
 
         {/* TAB 2: Weekly Shift Template Matrix */}
         <TabsContent value="template" className="space-y-3">
-          <div className="flex items-start gap-2 rounded-md border border-blue-200/90 bg-blue-50/70 px-3 py-2 text-xs text-blue-950">
-            <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              Template Mingguan mengatur pola <strong>shift kerja</strong>{' '}
-              (Pagi, Middle, Malam). Kru <strong>Full-time</strong> &amp;{' '}
-              <strong>Kuliah</strong> memilih hari libur (<strong>OFF</strong>)
-              bebas di Kalender Bulanan (1× tgl 1–14 &amp; 1× tgl 15–akhir); kru{' '}
-              <strong>Kuliah</strong> wajib shift <strong>Malam</strong>{' '}
-              Senin–Kamis &amp; bebas Jumat–Minggu. Kru{' '}
-              <strong>Part-time (Sekolah)</strong> default <strong>OFF</strong>{' '}
-              Senin–Kamis, masuk rutin Jumat–Minggu, dan otomatis mencover kru
-              satu divisi yang <strong>OFF / Sakit / Izin</strong>.
-            </p>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-muted/60 px-3.5 py-2.5 text-xs text-foreground">
+            <div className="flex items-start gap-2">
+              <Info className="h-4 w-4 text-slate-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="leading-relaxed">
+                Atur pola shift mingguan secara fleksibel untuk{' '}
+                <strong>semua kru</strong> (termasuk <strong>Kuliah</strong>{' '}
+                &amp; <strong>Sekolah</strong> di Senin–Minggu). Khusus kru{' '}
+                <strong>Sekolah</strong>, hari yang diset <strong>OFF</strong>{' '}
+                akan otomatis mencover kru satu divisi yang absen, namun tetap
+                bisa diklik untuk diberi shift kerja langsung. Perubahan
+                tersimpan otomatis. Klik{' '}
+                <strong>Terapkan ke Jadwal Bulanan</strong> bila sudah selesai.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => openApplyTemplateDialog(true)}
+              disabled={rosterQuery.isLoading}
+              className="shrink-0"
+            >
+              <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Terapkan ke Jadwal Bulanan
+            </Button>
           </div>
 
           <Card className="overflow-hidden">
@@ -1373,8 +1490,8 @@ function RosterPage() {
                             {day.label}
                           </th>
                         ))}
-                        <th className="min-w-[100px] px-2 py-2 text-center font-semibold text-[11px] text-muted-foreground">
-                          Shift Kerja
+                        <th className="min-w-[110px] px-2 py-2 text-center font-semibold text-[11px] text-muted-foreground">
+                          Shift Kerja / Mgg
                         </th>
                       </tr>
                     </thead>
@@ -1382,7 +1499,7 @@ function RosterPage() {
                       {divisionGroups.map((group) => (
                         <Fragment key={group.division}>
                           <tr className="border-y border-border bg-muted/60">
-                            <td className="sticky left-0 z-10 bg-muted/95 backdrop-blur border-r border-border px-3 py-1 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <td className="sticky left-0 z-10 bg-muted border-r border-border px-3 py-1 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                               <div className="flex items-center justify-between gap-2">
                                 <DivisionBadge division={group.division} />
                                 <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
@@ -1400,186 +1517,182 @@ function RosterPage() {
                               emp.employmentType === 'PART_TIME_WEEKEND'
                             const isStudentEvening =
                               emp.employmentType === 'STUDENT_EVENING'
-                            const targetWorkDays = isPartTimeWeekend ? 3 : 7
-                        let workDays = 0
-                        let legacyNonWorkDays = 0
-                        for (const day of DAY_OF_WEEK_LIST) {
-                          if (
-                            isPartTimeWeekend &&
-                            isWeekendPartTimeOffDay(day.dayOfWeek)
-                          ) {
-                            continue
-                          }
-                          if (
-                            isStudentEvening &&
-                            isStudentEveningNightOnlyDay(day.dayOfWeek)
-                          ) {
-                            workDays++
-                            continue
-                          }
-                          const sc = templateMap.get(
-                            `${emp.id}:${day.dayOfWeek}`,
-                          )?.shiftCode
-                          if (sc && isNonWorkShiftCode(sc)) {
-                            legacyNonWorkDays++
-                          } else if (sc && isWorkShiftCode(sc)) {
-                            workDays++
-                          }
-                        }
 
-                        return (
-                          <tr
-                            key={emp.id}
-                            className="border-b border-border/70 hover:bg-muted/20"
-                          >
-                            <td className="sticky left-0 z-10 bg-card border-r border-border px-3 py-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0 flex items-center gap-1.5">
-                                  <span className="font-medium text-foreground truncate">
-                                    {emp.name}
-                                  </span>
-                                  {isPartTimeWeekend && (
-                                    <span className="inline-flex items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 py-0.5 text-[9px] font-medium text-violet-800 shrink-0">
-                                      <GraduationCap className="h-2.5 w-2.5" />
-                                      Jum–Min
-                                    </span>
-                                  )}
-                                  {isStudentEvening && (
-                                    <span className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[9px] font-medium text-indigo-800 shrink-0">
-                                      <GraduationCap className="h-2.5 w-2.5" />
-                                      Kuliah
-                                    </span>
-                                  )}
-                                </div>
-                                <DivisionBadge
-                                  division={emp.primaryDivision}
-                                  compact
-                                />
-                              </div>
-                            </td>
-                            {DAY_OF_WEEK_LIST.map((day) => {
-                              const isSchoolOffDay =
-                                isPartTimeWeekend &&
-                                isWeekendPartTimeOffDay(day.dayOfWeek)
-
-                              if (isSchoolOffDay) {
-                                return (
-                                  <td
-                                    key={day.dayOfWeek}
-                                    className="border-r border-border/50 p-1.5 text-center bg-slate-50/70"
-                                  >
-                                    <div
-                                      className="h-8 w-full rounded border border-slate-300 bg-slate-200/90 text-slate-700 text-[10px] font-semibold inline-flex items-center justify-center cursor-not-allowed"
-                                      title="Default OFF Senin–Kamis (sekolah). Otomatis masuk untuk mencover jika ada kru satu divisi yang OFF/Sakit/Izin."
-                                    >
-                                      <span>OFF · Cover</span>
-                                    </div>
-                                  </td>
-                                )
-                              }
-
-                              const isCollegeNightDay =
-                                isStudentEvening &&
-                                isStudentEveningNightOnlyDay(day.dayOfWeek)
-
-                              if (isCollegeNightDay) {
-                                return (
-                                  <td
-                                    key={day.dayOfWeek}
-                                    className="border-r border-border/50 p-1.5 text-center bg-indigo-50/40"
-                                  >
-                                    <div
-                                      className="h-8 w-full rounded border border-indigo-800 bg-indigo-700/90 text-white text-xs font-bold inline-flex items-center justify-center cursor-not-allowed"
-                                      title="Otomatis shift Malam Senin–Kamis (kru kuliah). Jumat–Minggu bebas shift."
-                                    >
-                                      <span>MLM</span>
-                                    </div>
-                                  </td>
-                                )
-                              }
-
-                              const tpl = templateMap.get(
+                            let workDays = 0
+                            let offDays = 0
+                            for (const day of DAY_OF_WEEK_LIST) {
+                              const savedCode = templateMap.get(
                                 `${emp.id}:${day.dayOfWeek}`,
-                              )
-                              const meta =
-                                tpl && isWorkShiftCode(tpl.shiftCode)
-                                  ? SHIFT_META[tpl.shiftCode]
-                                  : null
-                              return (
-                                <td
-                                  key={day.dayOfWeek}
-                                  className={cn(
-                                    'border-r border-border/50 p-1.5 text-center',
-                                    day.dayOfWeek >= 6 && 'bg-amber-50/30',
-                                  )}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const nextShift = getNextWorkShiftCode(
-                                        tpl?.shiftCode,
-                                      )
-                                      templateMutation.mutate({
-                                        employeeId: emp.id,
-                                        dayOfWeek: day.dayOfWeek,
-                                        shiftCode: nextShift,
-                                      })
-                                    }}
-                                    className={cn(
-                                      'h-8 w-full rounded border text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center',
-                                      meta
-                                        ? meta.cellClass
-                                        : 'border-dashed border-border text-muted-foreground/50 hover:border-slate-400 hover:bg-muted/40',
-                                    )}
-                                    title="Klik untuk rotasi shift kerja (PGI → MDL → MLM)"
-                                  >
-                                    {meta && tpl ? (
-                                      <span>{meta.short}</span>
-                                    ) : (
-                                      '—'
-                                    )}
-                                  </button>
+                              )?.shiftCode
+                              if (isPartTimeWeekend) {
+                                if (savedCode && isWorkShiftCode(savedCode)) {
+                                  workDays++
+                                } else if (
+                                  savedCode === 'OFF' ||
+                                  isWeekendPartTimeOffDay(day.dayOfWeek)
+                                ) {
+                                  offDays++
+                                }
+                              } else if (isStudentEvening) {
+                                const effective =
+                                  savedCode ??
+                                  (isStudentEveningNightOnlyDay(day.dayOfWeek)
+                                    ? 'MALAM'
+                                    : undefined)
+                                if (effective && isWorkShiftCode(effective)) {
+                                  workDays++
+                                }
+                              } else {
+                                if (savedCode && isWorkShiftCode(savedCode)) {
+                                  workDays++
+                                }
+                              }
+                            }
+
+                            return (
+                              <tr
+                                key={emp.id}
+                                className="border-b border-border/70 hover:bg-muted/20"
+                              >
+                                <td className="sticky left-0 z-10 bg-card border-r border-border px-3 py-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0 flex items-center gap-1.5">
+                                      <span className="font-medium text-foreground truncate">
+                                        {emp.name}
+                                      </span>
+                                      {isPartTimeWeekend && (
+                                        <span className="inline-flex items-center gap-0.5 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[9px] font-medium text-amber-900 shrink-0">
+                                          <GraduationCap className="h-2.5 w-2.5" aria-hidden="true" />
+                                          Sekolah
+                                        </span>
+                                      )}
+                                      {isStudentEvening && (
+                                        <span className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[9px] font-medium text-indigo-800 shrink-0">
+                                          <GraduationCap className="h-2.5 w-2.5" />
+                                          Kuliah
+                                        </span>
+                                      )}
+                                    </div>
+                                    <DivisionBadge
+                                      division={emp.primaryDivision}
+                                      compact
+                                    />
+                                  </div>
                                 </td>
-                              )
-                            })}
-                            <td className="px-2 py-1.5 text-center tabular-nums">
-                              {workDays === 0 && legacyNonWorkDays === 0 ? (
-                                <span className="text-[11px] text-muted-foreground">
-                                  Belum diatur
-                                </span>
-                              ) : legacyNonWorkDays > 0 ? (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-amber-50 text-amber-800 border-amber-200"
-                                >
-                                  {workDays}/{targetWorkDays} hari
-                                </Badge>
-                              ) : (
-                                <Badge
-                                  variant={
-                                    isPartTimeWeekend || isStudentEvening
-                                      ? 'outline'
-                                      : 'secondary'
-                                  }
-                                  className={cn(
+                                {DAY_OF_WEEK_LIST.map((day) => {
+                                  const tpl = templateMap.get(
+                                    `${emp.id}:${day.dayOfWeek}`,
+                                  )
+                                  const isDefaultSchoolOff =
                                     isPartTimeWeekend &&
-                                      'bg-violet-50 text-violet-800 border-violet-200',
+                                    !tpl &&
+                                    isWeekendPartTimeOffDay(day.dayOfWeek)
+                                  const isDefaultCollegeNight =
                                     isStudentEvening &&
-                                      'bg-indigo-50 text-indigo-800 border-indigo-200',
+                                    !tpl &&
+                                    isStudentEveningNightOnlyDay(day.dayOfWeek)
+
+                                  const effectiveCode: ShiftCode | undefined =
+                                    tpl?.shiftCode ??
+                                    (isDefaultSchoolOff
+                                      ? 'OFF'
+                                      : isDefaultCollegeNight
+                                        ? 'MALAM'
+                                        : undefined)
+
+                                  const isEffectiveOff =
+                                    effectiveCode === 'OFF'
+                                  const meta = effectiveCode
+                                    ? SHIFT_META[effectiveCode]
+                                    : null
+
+                                  const handleClickTemplateCell = () => {
+                                    const nextShift: CoreShiftCode =
+                                      isPartTimeWeekend
+                                        ? getNextCoreShiftCode(effectiveCode)
+                                        : getNextWorkShiftCode(effectiveCode)
+                                    templateMutation.mutate({
+                                      employeeId: emp.id,
+                                      dayOfWeek: day.dayOfWeek,
+                                      shiftCode: nextShift,
+                                    })
+                                  }
+
+                                  return (
+                                    <td
+                                      key={day.dayOfWeek}
+                                      className={cn(
+                                        'border-r border-border/50 p-1.5 text-center',
+                                        day.dayOfWeek >= 6 && 'bg-amber-50/30',
+                                      )}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={handleClickTemplateCell}
+                                        className={cn(
+                                          'h-9 md:h-8 w-full rounded border text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                                          meta
+                                            ? meta.cellClass
+                                            : 'border-dashed border-border text-muted-foreground/50 hover:border-slate-400 hover:bg-muted/40',
+                                          isDefaultCollegeNight &&
+                                            'opacity-90 border-dashed',
+                                        )}
+                                        title={
+                                          isPartTimeWeekend
+                                            ? isEffectiveOff
+                                              ? 'OFF (otomatis cover divisi jika ada yang absen), klik untuk beri shift kerja (PGI → MDL → MLM → OFF)'
+                                              : 'Klik untuk ubah shift kru sekolah (PGI → MDL → MLM → OFF)'
+                                            : isDefaultCollegeNight
+                                              ? 'Default MLM (kuliah), klik untuk ubah fleksibel (PGI → MDL → MLM)'
+                                              : 'Klik untuk rotasi shift kerja (PGI → MDL → MLM)'
+                                        }
+                                      >
+                                        {meta ? (
+                                          isPartTimeWeekend && isEffectiveOff ? (
+                                            <span className="text-[10px] font-semibold">
+                                              OFF · Cover
+                                            </span>
+                                          ) : (
+                                            <span>{meta.short}</span>
+                                          )
+                                        ) : (
+                                          '-'
+                                        )}
+                                      </button>
+                                    </td>
+                                  )
+                                })}
+                                <td className="px-2 py-1.5 text-center tabular-nums">
+                                  {workDays === 0 && offDays === 0 ? (
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Belum diatur
+                                    </span>
+                                  ) : isPartTimeWeekend ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="bg-amber-50 text-amber-900 border-amber-300"
+                                    >
+                                      {workDays} hari kerja
+                                    </Badge>
+                                  ) : (
+                                    <Badge
+                                      variant={
+                                        isStudentEvening
+                                          ? 'outline'
+                                          : 'secondary'
+                                      }
+                                      className={cn(
+                                        isStudentEvening &&
+                                          'bg-indigo-50 text-indigo-800 border-indigo-200',
+                                      )}
+                                    >
+                                      {workDays}/7 hari
+                                    </Badge>
                                   )}
-                                >
-                                  {workDays}/{targetWorkDays}{' '}
-                                  {isPartTimeWeekend
-                                    ? 'Jum–Min'
-                                    : isStudentEvening
-                                      ? 'Kuliah'
-                                      : 'hari'}
-                                </Badge>
-                              )}
-                            </td>
-                          </tr>
-                        )
-                      })}
+                                </td>
+                              </tr>
+                            )
+                          })}
                         </Fragment>
                       ))}
                     </tbody>
@@ -1588,92 +1701,40 @@ function RosterPage() {
               )}
             </CardContent>
           </Card>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs">
+            <span className="text-muted-foreground">
+              Selesai mengatur pola mingguan? Terapkan langsung ke satu bulan
+              penuh atau minggu tertentu di Kalender Bulanan.
+            </span>
+            <Button
+              size="sm"
+              onClick={() => openApplyTemplateDialog(true)}
+              disabled={rosterQuery.isLoading}
+            >
+              <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Terapkan ke Jadwal Bulanan
+            </Button>
+          </div>
         </TabsContent>
       </Tabs>
 
-      {/* Generate from Weekly Template Dialog */}
-      <Dialog open={generateDialogOpen} onOpenChange={setGenerateDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Generate Jadwal dari Template Mingguan</DialogTitle>
-            <DialogDescription>
-              Mengisi shift kerja (Pagi, Middle, Malam) untuk{' '}
-              <strong>
-                {MONTH_NAMES_ID[month - 1]} {year}
-              </strong>{' '}
-              berdasarkan Template Mingguan. Jadwal <strong>OFF</strong>,{' '}
-              <strong>Sakit</strong>, dan <strong>Izin</strong> di Kalender
-              Bulanan <strong>tidak akan ditimpa</strong>.
-              {hasPastDaysInMonth && !allowPastEdit && (
-                <>
-                  {' '}
-                  Tanggal yang sudah lewat otomatis dilewati dan tetap terkunci.
-                </>
-              )}
-              {hasPastDaysInMonth && allowPastEdit && (
-                <>
-                  {' '}
-                  <strong className="text-amber-700">
-                    Mode Koreksi Tanggal Lampau sedang aktif
-                  </strong>
-                  , sehingga tanggal lampau ikut diproses.
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3 py-1">
-            <div className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3">
-              <Checkbox
-                id="overwrite-existing"
-                checked={overwriteExisting}
-                onCheckedChange={(checked) =>
-                  setOverwriteExisting(checked === true)
-                }
-                className="mt-0.5"
-              />
-              <div className="space-y-0.5">
-                <Label
-                  htmlFor="overwrite-existing"
-                  className="text-xs font-medium cursor-pointer"
-                >
-                  Timpa shift kerja yang sudah ada (Overwrite Work Shifts)
-                </Label>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Jika tidak dicentang, hanya tanggal yang masih kosong yang
-                  akan diisi. Jika dicentang, shift kerja akan diperbarui namun
-                  tanggal <strong>OFF, Sakit, dan Izin</strong> tetap
-                  dipertahankan.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setGenerateDialogOpen(false)}
-              disabled={generateMutation.isPending}
-            >
-              Batal
-            </Button>
-            <Button
-              onClick={() => generateMutation.mutate()}
-              disabled={generateMutation.isPending}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {generateMutation.isPending
-                ? 'Memproses...'
-                : 'Generate Jadwal'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ApplyTemplateDialog
+        open={generateDialogOpen}
+        onOpenChange={setGenerateDialogOpen}
+        initialYear={year}
+        initialMonth={month}
+        defaultOverwrite={defaultOverwrite}
+        allowPastEdit={allowPastEdit}
+        isPending={generateMutation.isPending}
+        onApply={(payload) => generateMutation.mutate(payload)}
+      />
 
       {/* Weekly WhatsApp Export Dialog */}
       <WeeklyWaExportDialog
         open={weeklyExportOpen}
         onOpenChange={setWeeklyExportOpen}
+        initialMonday={weeklyExportMonday}
       />
 
       {/* Unlock Past Dates Confirmation Dialog */}
@@ -1702,7 +1763,7 @@ function RosterPage() {
               Batal
             </Button>
             <Button
-              className="bg-amber-600 text-white hover:bg-amber-700"
+              className="bg-amber-700 text-white hover:bg-amber-800"
               onClick={() => {
                 setAllowPastEdit(true)
                 setUnlockPastDialogOpen(false)
@@ -1711,7 +1772,7 @@ function RosterPage() {
                 )
               }}
             >
-              <LockOpen className="h-3.5 w-3.5" />
+              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Buka Kunci untuk Koreksi
             </Button>
           </DialogFooter>

@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden md:flex md:w-56 md:flex-col md:fixed md:inset-y-0 border-r border-border bg-card z-30">
         <div className="h-14 flex items-center gap-2.5 px-4 border-b border-border">
           <div className="h-8 w-8 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center shadow-xs shrink-0">
-            <ChefHat className="h-4.5 w-4.5" />
+            <ChefHat className="h-4.5 w-4.5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="text-sm font-bold tracking-tight leading-none text-foreground truncate">
@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 p-2.5 space-y-1">
+        <nav className="flex-1 p-2.5 space-y-1" aria-label="Navigasi utama">
           <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Operasional
           </div>
@@ -111,17 +111,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.to}
                 to={item.to}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors',
+                  'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                 )}
               >
                 <Icon
+                  aria-hidden="true"
                   className={cn(
                     'h-4 w-4 shrink-0',
-                    active ? 'text-amber-400' : 'text-slate-400',
+                    active ? 'text-amber-400' : 'text-slate-500',
                   )}
                 />
                 <span>{item.label}</span>
@@ -132,23 +134,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="p-3 border-t border-border space-y-2">
           <div className="rounded-md bg-muted/60 px-2.5 py-2 text-[11px]">
-            <div className="font-medium text-foreground">Shift Legend</div>
+            <div className="font-medium text-foreground">Legenda Shift</div>
             <div className="mt-1.5 grid grid-cols-2 gap-1 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Pagi 08–17
+                <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                PGI 08–17
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-blue-500" />
-                Mid 14–22
+                <span className="h-2 w-2 rounded-full bg-sky-700" aria-hidden="true" />
+                MDL 14–22
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-indigo-500" />
-                Mlm 17–01
+                <span className="h-2 w-2 rounded-full bg-indigo-700" aria-hidden="true" />
+                MLM 17–01
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-slate-400" />
-                Off / Libur
+                <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />
+                OFF Libur
               </span>
             </div>
           </div>
@@ -161,7 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             disabled={loggingOut}
             className="w-full justify-center text-xs text-slate-600 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50/60"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             {loggingOut ? 'Mengunci...' : 'Kunci / Keluar'}
           </Button>
         </div>
@@ -170,12 +172,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Column */}
       <div className="flex-1 md:pl-56 flex flex-col min-w-0">
         {/* Compact Topbar */}
-        <header className="sticky top-0 z-20 h-14 border-b border-border bg-card/90 backdrop-blur supports-[backdrop-filter]:bg-card/80">
-          <div className="h-full px-4 md:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 border-b border-border bg-card">
+          <div className="h-14 px-4 md:px-6 flex items-center justify-between gap-3">
             {/* Mobile Brand + Nav */}
             <div className="flex items-center gap-2 md:hidden min-w-0">
               <div className="h-7 w-7 rounded-md bg-slate-900 text-amber-400 flex items-center justify-center shrink-0">
-                <ChefHat className="h-4 w-4" />
+                <ChefHat className="h-4 w-4" aria-hidden="true" />
               </div>
               <span className="text-sm font-bold tracking-tight truncate">
                 Warkop99
@@ -189,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   n.to === '/' ? pathname === '/' : pathname.startsWith(n.to),
                 )?.label ?? 'Dashboard'}
               </span>
-              <span className="text-border">/</span>
+              <span className="text-border" aria-hidden="true">/</span>
               <span>
                 {NAV_ITEMS.find((n) =>
                   n.to === '/' ? pathname === '/' : pathname.startsWith(n.to),
@@ -200,7 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* Right status */}
             <div className="flex items-center gap-2">
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <CalendarDays className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
                 {todayLabel}
               </span>
               <Button
@@ -209,17 +211,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 size="sm"
                 onClick={handleLock}
                 disabled={loggingOut}
-                className="md:hidden h-7 px-2 text-xs text-slate-600 hover:text-rose-700"
+                className="md:hidden px-2.5 text-xs text-slate-600 hover:text-rose-700"
                 aria-label="Kunci / Keluar"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Kunci</span>
               </Button>
             </div>
           </div>
 
           {/* Mobile Horizontal Nav Strip */}
-          <div className="md:hidden border-t border-border bg-card px-2 py-1.5 flex items-center gap-1 overflow-x-auto">
+          <nav
+            aria-label="Navigasi mobile"
+            className="md:hidden border-t border-border bg-card px-2 py-1 flex items-center gap-1 overflow-x-auto"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon
               const active =
@@ -230,23 +235,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap',
+                    'min-h-[44px] flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-600 hover:bg-slate-100',
                   )}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {item.shortLabel}
                 </Link>
               )
             })}
-          </div>
+          </nav>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 md:p-6 pt-14 md:pt-6 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-4 md:p-6 max-w-[1600px] w-full mx-auto">
           {children}
         </main>
       </div>

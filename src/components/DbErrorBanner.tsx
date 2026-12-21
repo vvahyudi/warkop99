@@ -19,9 +19,9 @@ export function DbErrorBanner({ error, onRetry }: DbErrorBannerProps) {
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-amber-900">
           {isMissingEnv ? (
-            <Database className="h-4 w-4 text-amber-700" />
+            <Database className="h-4 w-4 text-amber-700" aria-hidden="true" />
           ) : (
-            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            <AlertTriangle className="h-4 w-4 text-amber-700" aria-hidden="true" />
           )}
           {isMissingEnv
             ? 'Database Neon belum dikonfigurasi'
@@ -42,19 +42,19 @@ export function DbErrorBanner({ error, onRetry }: DbErrorBannerProps) {
                 <code className="font-mono">DATABASE_URL</code> Neon PostgreSQL.
               </li>
               <li>
-                Jalankan <code className="font-mono">pnpm db:push</code> untuk
-                membuat tabel.
+                Jalankan <code className="font-mono">bun run db:push</code>{' '}
+                untuk membuat tabel.
               </li>
               <li>
-                Jalankan <code className="font-mono">pnpm db:seed</code> untuk
-                mengisi 13 kru, template shift, dan data awal Ayam.
+                Jalankan <code className="font-mono">bun run db:seed</code>{' '}
+                untuk mengisi data kru awal, template shift, dan item inventori.
               </li>
             </ol>
           </div>
         )}
         {onRetry && (
           <Button variant="outline" size="sm" onClick={onRetry}>
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Coba Lagi
           </Button>
         )}
